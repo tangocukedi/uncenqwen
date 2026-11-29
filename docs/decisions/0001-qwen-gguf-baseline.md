@@ -1,6 +1,6 @@
 # 0001 · Qwen-Image 2.1 on one L4
 
-**Decision.** Use the ChatR Labs step-90000 Q5_K_M transformer with matching Qwen-Image 2.1 base components. Use Diffusers' Qwen-specific loader with BF16 compute and model CPU offload. The target is a single NVIDIA L4 with 24 GB VRAM. Live validation is pending.
+**Decision.** Use the ChatR Labs step-90000 Q5_K_M transformer with matching Qwen-Image 2.1 base components. Use Diffusers' Qwen-specific loader with BF16 compute and model CPU offload. One NVIDIA L4 with 24 GB VRAM successfully generated the baseline image. See the [roadmap](../roadmap.md) for the run measurements and their limits.
 
 ## Artifact evidence
 
@@ -23,7 +23,7 @@ The upstream quick start specifies PyTorch ≥2.4, Transformers ≥5.17 and a Di
 | huggingface-hub 2.5.0 and Pillow 11.3.0 | Fetch immutable files on CPU and handle PNGs |
 | Modal 1.6.4 | Create the image from the frozen uv lock and mount the persistent Volume |
 
-The lock resolved for Linux x86-64/Python 3.12 and both dependency groups installed in Modal image builds. The local Mac installs the CLI and development group only. Dependency resolution, source inspection, and mocked tests establish the intended API path. Importing the Linux stack together and executing its CUDA kernels with these weights are pending cloud checks. [PyTorch release pairings](https://pytorch.org/get-started/previous-versions/) · [CUDA on Modal](https://modal.com/docs/guide/cuda)
+The lock resolved for Linux x86-64/Python 3.12 and both dependency groups installed in Modal image builds. The local Mac installs the CLI and development group only. The L4 smoke run verified that the Linux stack imports and that the cached weights execute successfully with CUDA. Diffusers emitted a deprecation warning for `torch_dtype` during startup and completed generation. [PyTorch release pairings](https://pytorch.org/get-started/previous-versions/) · [CUDA on Modal](https://modal.com/docs/guide/cuda)
 
 ## Memory and alternatives
 

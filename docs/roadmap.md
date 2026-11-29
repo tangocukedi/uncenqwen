@@ -2,16 +2,29 @@
 
 ## Milestone 1 · Model inference proof of concept
 
+**Status on 2026-11-29:** The CPU cache and L4 smoke test passed. The PNG was retrieved and verified locally.
 
 | Work | Evidence and status |
 | --- | --- |
 | Model and runtime selection | Confirmed both immutable revisions, exact component list, GGUF support, dependency resolution and published memory evidence. See the [baseline decision](decisions/0001-qwen-gguf-baseline.md). |
 | Cache and inference | Implemented CPU-only preparation, revision-specific persistent Volume cache, offline GPU initialization, CLI PNG retrieval and phase measurements. See [architecture](architecture.md). |
 | Local verification | 15 CPU-only tests passed. Ruff lint and format checks, strict mypy and frozen lock consistency passed. A frozen Linux x86-64 GPU installation dry run succeeded. Both Modal CLI entry points parsed locally. ML imports are Linux-only and the worker unit test uses doubles. |
+| Live acceptance | The CPU app completed and an independent Volume listing confirmed `READY` and the 5,212,543,776-byte GGUF after shutdown. Preparation checked all components and verified the GGUF checksum. The L4 app loaded the cached pipeline, generated and returned the image, then shut down. |
 
 ### Estimates
 
 The baseline targets one L4 at $0.000222 per allocated second. For illustration, ten allocated GPU minutes cost about $0.133 GPU-only. The worker also requests 48 GiB of host memory, about $0.064 for those same ten minutes at $0.00000222/GiB-second. CPU, builds, preparation, storage and account allowances affect the final charge. Cold initialization and idle time can contribute to billed duration. These figures use a hypothetical duration. Actual allocation can exceed ten minutes. The payload occupies about 22.46 GiB before cache metadata. [Modal pricing](https://modal.com/pricing)
+
+### Observed runs
+
+
+
+
+## Milestone 2 · Cloudflare R2 integration
+
+
+
+The first R2 smoke attempt failed during Modal worker startup. The client registered a Secret dependency based on a local environment variable that the worker could not see during import. The CLI now attaches the Secret to the R2 invocation using Modal's runtime options. The successful retry validated the new binding.
 
 
 

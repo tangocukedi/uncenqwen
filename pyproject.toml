@@ -2,10 +2,10 @@
 name = "qwen-inference-poc"
 version = "0.1.0"
 requires-python = "==3.12.*"
-dependencies = ["modal==1.6.4", "pillow==11.3.0"]
+dependencies = ["modal==1.6.4", "pillow==11.3.0", "boto3==1.40.76"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff", "mypy"]
+dev = ["pytest>=8", "ruff", "mypy", "boto3-stubs[s3]==1.40.76"]
 download = ["huggingface-hub==2.5.0; sys_platform == 'linux'"]
 gpu = [
     {include-group = "download"},
