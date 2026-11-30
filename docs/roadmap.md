@@ -31,7 +31,16 @@ The first R2 smoke attempt failed during Modal worker startup. The client regist
 
 ## Milestone 3 · FastAPI and asynchronous jobs
 
+**Status:** Complete on 2026-11-29. The local integration suite and the approved live API smoke test passed.
 
+FastAPI, SQLite, SQLAlchemy, and Alembic support job submission, polling, history, idempotency, R2 reconciliation, signed URLs, and terminal deletion. The local integration suite uses a migrated SQLite database and simulated cloud adapters. It covers concurrent duplicate submissions, failure handling, and recovery. Follow the [setup guide](../README.md) for local operation.
+
+
+## Milestone 4 · React frontend
+
+
+
+The mocked UI tests cover submission and polling, reuse and confirmed deletion, and retrying a lost response with the same key. The production build was previewed in headless Chromium at desktop and mobile widths with a local mock API.
 
 ## Later milestones
 

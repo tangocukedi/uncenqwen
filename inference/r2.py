@@ -87,10 +87,13 @@ class R2Storage:
             raise RuntimeError("R2 image upload could not be confirmed.") from None
         return key
 
-    def presign_image(self, job_id: UUID) -> str:
+    def presign_image(self, job_id: UUID, *, download: bool = False) -> str:
+        params = {"Bucket": self.bucket, "Key": image_key(job_id)}
+        if download:
+            params["ResponseContentDisposition"] = f'attachment; filename="{job_id}.png"'
         return self.client.generate_presigned_url(
             "get_object",
-            Params={"Bucket": self.bucket, "Key": image_key(job_id)},
+            Params=params,
             ExpiresIn=URL_TTL_SECONDS,
         )
 

@@ -2,7 +2,14 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from inference.smoke import CFG, HEIGHT, STEPS, WIDTH
 
@@ -19,6 +26,15 @@ class GenerationRequest(BaseModel):
     steps: int = STEPS
     seed: int | None = Field(default=None, ge=0, lt=2**63)
     guidanceScale: float = CFG
+
+    @field_validator("seed", mode="before", json_schema_input_type=int | str | None)
+    @classmethod
+    def parse_decimal_seed(cls, value: object) -> object:
+        if isinstance(value, str):
+            if not (1 <= len(value) <= 19 and value.isascii() and value.isdecimal()):
+                raise ValueError("Seed must be a decimal integer between 0 and 2^63 - 1.")
+            return int(value)
+        return value
 
     @model_validator(mode="after")
     def check_baseline(self) -> Self:
@@ -53,6 +69,8 @@ class Completion(BaseModel):
 
 class JobView(BaseModel):
     id: UUID
+    prompt: str
+    seed: str
     status: JobStatus
     createdAt: datetime
     updatedAt: datetime

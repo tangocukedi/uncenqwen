@@ -48,6 +48,10 @@ def test_upload_request_and_signed_url(r2: R2Storage) -> None:
     params = parse_qs(url.query)
     assert params["X-Amz-Expires"] == ["300"]
     assert params["X-Amz-Signature"]
+    download = urlsplit(r2.presign_image(JOB, download=True))
+    assert parse_qs(download.query)["response-content-disposition"] == [
+        f'attachment; filename="{JOB}.png"'
+    ]
 
 
 @pytest.mark.parametrize("same_image", [True, False])

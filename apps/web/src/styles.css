@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Geist Variable";
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Instrument Sans Variable";
+  src: url("@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Geist Variable", sans-serif;
+  --font-display: "Instrument Sans Variable", sans-serif;
+  --color-canvas: #111629;
+  --color-panel: #1a2036;
+  --color-inset: #151b2f;
+  --color-line: #343e5a;
+  --color-ink: #eff1fb;
+  --color-muted: #abb7d4;
+  --color-action: #c4d9ff;
+  --color-amber: #f3cf96;
+}
+
+:root { color-scheme: dark; }
+body { @apply m-0 bg-canvas font-sans text-ink antialiased; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 3px;
+}
+
+.shell { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
+.site-header { @apply border-b border-line; }
+.header-inner { @apply flex h-16 items-center justify-between; }
+.brand { @apply flex items-center gap-3 font-display text-lg font-semibold tracking-tight; }
+.brand-mark { @apply grid size-9 place-items-center rounded-xl bg-action text-canvas; }
+.header-label { @apply flex items-center gap-2 text-sm text-muted; }
+.header-label span { @apply size-1.5 rounded-full bg-action; }
+.intro { @apply mb-7 mt-10; }
+.intro h1 { @apply font-display text-[clamp(2.2rem,5vw,3.1rem)] font-semibold leading-tight tracking-[-.045em]; }
+.intro p { @apply mt-2 text-[15px] text-muted; }
+.workspace { @apply grid grid-cols-[minmax(280px,340px)_minmax(0,1fr)] items-stretch gap-5; }
+.control-panel, .preview-panel { @apply min-w-0 rounded-2xl border border-line bg-panel; }
+.control-panel { @apply flex flex-col gap-5 p-5; }
+.control-heading { @apply flex items-center gap-2.5 text-action; }
+.control-heading h2 { @apply font-display text-[19px] font-semibold text-ink; }
+.prompt-field label, .model-settings label { @apply block text-sm font-medium; }
+.prompt-field textarea, .model-settings input {
+  @apply mt-2 w-full rounded-lg border border-line bg-inset px-3.5 py-3 text-sm text-ink placeholder:text-muted;
+}
+.prompt-field textarea { @apply min-h-32 resize-y leading-relaxed; }
+.prompt-footer { @apply mt-2 flex items-center justify-between gap-2 text-xs text-muted; }
+.text-button { @apply flex items-center gap-1 font-medium text-action hover:underline; }
+.model-settings { @apply border-t border-line pt-4; }
+.model-settings h3 { @apply pb-2.5 text-sm font-semibold; }
+.model-settings dl { @apply mb-4 space-y-2 text-[13px]; }
+.model-settings dl div { @apply flex justify-between gap-3; }
+.model-settings dt { @apply text-muted; }
+.model-settings dd { @apply text-right font-medium tabular-nums; }
+.model-settings label span { @apply ml-1 text-xs font-normal text-muted; }
+.model-settings input { @apply py-2.5; }
+.generate-action { @apply mt-auto; }
+.generate-action .button { @apply w-full; }
+.field-error, .inline-error { @apply mt-2 text-sm text-amber; }
+.inline-error { @apply px-5 pb-4; }
+
+.button {
+  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium
+    transition-colors disabled:opacity-55;
+}
+.button-primary { @apply min-h-11 border-transparent bg-action px-4 font-semibold text-canvas hover:bg-[#dce8ff]; }
+.button-secondary { @apply border-line bg-inset text-ink hover:border-muted; }
+.button-ghost { @apply border-transparent text-muted hover:bg-inset hover:text-ink; }
+
+.preview-panel { @apply flex flex-col; }
+.preview-heading, .preview-footer { @apply flex items-center justify-between gap-4 px-5; }
+.preview-heading { @apply min-h-14 py-3; }
+.preview-heading h2, .library-heading h2 { @apply flex items-center gap-2.5 font-display text-[17px] font-semibold; }
+.preview-heading h2 svg, .library-heading h2 svg { @apply text-action; }
+.sample-badge, .status { @apply inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium; }
+.sample-badge { @apply border border-line bg-inset text-muted; }
+.status { @apply bg-[#283555] text-action; }
+.status i { @apply size-1.5 rounded-full bg-current; }
+.status-completed { @apply bg-[#263f47] text-[#bde5d4]; }
+.status-failed, .status-unknown { @apply bg-[#43384a] text-amber; }
+.stage {
+  @apply relative grid min-h-[400px] flex-1 place-items-center overflow-hidden border-y border-line bg-inset p-5;
+  background-image: radial-gradient(circle, #3a466733 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.preview-frame {
+  @apply relative aspect-[2/3] w-[min(100%,250px)] overflow-hidden rounded-md border border-line bg-canvas;
+  box-shadow: 0 12px 32px #090c1d85;
+}
+.preview-frame img { @apply size-full object-contain; }
+.preview-message { @apply flex size-full flex-col items-center justify-center gap-3 px-4 text-center text-sm text-muted; }
+.preview-message strong { @apply font-display text-lg text-ink; }
+.preview-message svg { @apply text-action; }
+.preview-footer { @apply min-h-17 py-3; }
+.preview-caption { @apply min-w-0; }
+.preview-caption > p { @apply truncate text-sm font-medium; }
+.caption-meta { @apply mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums; }
+.elapsed { @apply inline-flex items-center gap-1; }
+.preview-actions { @apply flex shrink-0 flex-wrap items-center gap-1; }
+.delete-button { @apply px-2.5; }
+.confirmation { @apply mx-5 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-inset p-3 text-sm; }
+.confirmation p { @apply mr-auto; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+
+.library { @apply mb-12 mt-7 rounded-2xl border border-line bg-panel; }
+.library-heading { @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3; }
+.view-toggle { @apply inline-flex rounded-lg border border-line bg-inset p-0.5; }
+.view-toggle .button { @apply min-h-8 px-3; }
+.view-toggle button[aria-pressed="true"] { @apply border-line bg-panel text-ink; }
+.library-message { @apply flex flex-wrap items-center gap-3 px-5 py-4 text-sm text-muted; }
+.job-list, .gallery-grid { @apply m-0 list-none p-0; }
+.job-list li + li { @apply border-t border-line; }
+.job-list .job-row { @apply flex min-h-16 w-full items-center justify-between gap-4 px-5 py-3 text-left; }
+.job-row:hover, .job-row[aria-pressed="true"] { @apply bg-[#222c47]; }
+.job-description { @apply flex min-w-0 flex-col gap-1 text-xs text-muted; }
+.job-description strong { @apply truncate text-sm font-medium text-ink; }
+.job-row:focus-visible { outline-offset: -3px; }
+.gallery-grid { @apply grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] gap-4 p-5; }
+.gallery-grid .job-row { @apply block w-full overflow-hidden rounded-lg border border-line bg-inset text-left; }
+.gallery-grid .job-row[aria-pressed="true"] { @apply border-action; }
+.gallery-grid .job-description { @apply p-2.5; }
+.thumbnail { @apply grid aspect-[2/3] place-items-center overflow-hidden bg-canvas text-muted; }
+.thumbnail img { @apply size-full object-cover; }
+.load-more { @apply m-5; }
+
+@media (max-width: 850px) {
+  .shell { width: calc(100% - 36px); }
+  .workspace { @apply grid-cols-[minmax(230px,300px)_minmax(0,1fr)] gap-3; }
+  .preview-footer { @apply items-start flex-col; }
+}
+
+@media (max-width: 620px) {
+  .shell { width: calc(100% - 28px); }
+  .intro { @apply mb-5 mt-6; }
+  .workspace { @apply grid-cols-1 gap-4; }
+  .control-panel { @apply p-4; }
+  .stage { @apply min-h-[300px]; }
+  .preview-frame { @apply w-[min(100%,220px)]; }
+  .job-list .job-row { @apply gap-2 px-4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+  .button { transition: none; }
+}

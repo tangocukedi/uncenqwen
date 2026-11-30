@@ -101,14 +101,16 @@ def create_app(
         return job_view(job)
 
     @app.get("/api/jobs/{job_id}/image-url")
-    def image_url(job_id: UUID, request: Request, response: Response) -> ImageLink:
+    def image_url(
+        job_id: UUID, request: Request, response: Response, download: bool = False
+    ) -> ImageLink:
         check_origin(request)
         require_cloud()
         job = find(job_id)
         if job.status != "COMPLETED":
             raise HTTPException(409, "The job has no completed image.")
         try:
-            url = images.presign(job_id)
+            url = images.presign(job_id, download=download)
         except STORAGE_ERRORS:
             raise HTTPException(502, "The image URL could not be signed.") from None
         response.headers["Cache-Control"] = "no-store"

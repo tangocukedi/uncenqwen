@@ -42,8 +42,9 @@ class Storage:
     def completion(self, job_id: UUID) -> Mapping[str, object] | None:
         return self.records.get(job_id)
 
-    def presign(self, job_id: UUID) -> str:
-        return f"https://example.invalid/{image_key(job_id)}?signature=test"
+    def presign(self, job_id: UUID, *, download: bool = False) -> str:
+        suffix = "&download=true" if download else ""
+        return f"https://example.invalid/{image_key(job_id)}?signature=test{suffix}"
 
     def delete(self, job_id: UUID) -> None:
         self.deletions.append(job_id)
@@ -113,6 +114,8 @@ def test_polls_and_completes_after_restart(database: str) -> None:
     link = restarted.get(f"/api/jobs/{job_id}/image-url")
     assert link.headers["cache-control"] == "no-store"
     assert "signature=test" in link.json()["imageUrl"]
+    download = restarted.get(f"/api/jobs/{job_id}/image-url?download=true")
+    assert "&download=true" in download.json()["imageUrl"]
     assert "signature" not in restarted.get(f"/api/jobs/{job_id}").text
     assert runner.checks == 1
     assert restarted.delete(f"/api/jobs/{job_id}").status_code == 204
@@ -231,3 +234,20 @@ def test_cost_gate_and_browser_origin(database: str) -> None:
         == 403
     )
     assert runner.calls == 0
+
+
+def test_browser_seed_preserves_full_precision_and_idempotency(database: str) -> None:
+    runner, storage = Runner(), Storage()
+    api = client(database, runner, storage)
+    key = {"Idempotency-Key": "full-precision-seed"}
+    seed = 2**63 - 1
+    original = api.post("/api/jobs", json={"prompt": "a mug", "seed": str(seed)}, headers=key)
+    assert original.status_code == 202
+    assert original.json()["seed"] == str(seed)
+    assert original.json()["prompt"] == "a mug"
+    duplicate = api.post("/api/jobs", json={"prompt": "a mug", "seed": seed}, headers=key)
+    assert duplicate.status_code == 202
+    assert duplicate.json()["id"] == original.json()["id"]
+    assert runner.calls == 1
+    overflow = api.post("/api/jobs", json={"prompt": "a mug", "seed": str(seed + 1)}, headers=key)
+    assert overflow.status_code == 422

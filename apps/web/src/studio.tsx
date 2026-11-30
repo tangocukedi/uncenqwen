@@ -1,0 +1,313 @@
+import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Aperture, ArrowDownToLine, ArrowUpRight, Clock3, ImageIcon, Layers3,
+  LoaderCircle, RotateCcw, Sparkles, Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import {
+  deleteJob, imageUrl, isActive, listJobs, PAGE_SIZE, readJobStatus, submitJob,
+  type Draft, type Job, type Status,
+} from "./api";
+import { submissionTicket, validSeed } from "./submission";
+import { Button } from "@/components/ui/button";
+
+const samplePrompt = "A blue ceramic mug on a wooden table in soft morning light.";
+const historyKey = ["jobs"] as const;
+const statusNames: Record<Status, string> = {
+  SUBMITTING: "Submitting", PENDING: "Pending", UNKNOWN: "Unconfirmed",
+  COMPLETED: "Completed", FAILED: "Failed",
+};
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function StatusBadge({ status }: { status: Status }) {
+  return <span className={`status status-${status.toLowerCase()}`}><i />{statusNames[status]}</span>;
+}
+
+function Elapsed({ job }: { job: Job }) {
+  const active = isActive(job.status);
+  const [time, setTime] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => setTime(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  if (!active && job.inferenceDurationMs === null) return null;
+  const seconds = Math.max(0, Math.floor(
+    active ? (time - Date.parse(job.createdAt)) / 1000 : (job.inferenceDurationMs ?? 0) / 1000,
+  ));
+  const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return <span className="elapsed"><Clock3 size={14} />{label} {active ? "elapsed" : "inference"}</span>;
+}
+
+function OutputImage({ job, thumbnail = false }: { job: Job; thumbnail?: boolean }) {
+  const triedRefresh = useRef(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const link = useQuery({
+    queryKey: ["image", job.id],
+    queryFn: ({ signal }) => imageUrl(job.id, false, signal),
+    staleTime: 240_000,
+  });
+  function refresh() {
+    setLoadFailed(false);
+    triedRefresh.current = true;
+    void link.refetch();
+  }
+  if (link.isError || loadFailed) {
+    return thumbnail
+      ? <ImageIcon aria-label="Image unavailable" />
+      : <div className="preview-message"><ImageIcon /><p>Image preview unavailable.</p>
+        <Button onClick={refresh}>Reload image</Button></div>;
+  }
+  if (!link.data || link.isFetching) {
+    return <div className="preview-message"><LoaderCircle className="spinner" aria-label="Loading image" /></div>;
+  }
+  return <img
+    src={link.data}
+    alt={thumbnail ? "" : job.prompt}
+    loading={thumbnail ? "lazy" : "eager"}
+    referrerPolicy="no-referrer"
+    onError={() => {
+      if (triedRefresh.current) setLoadFailed(true);
+      else refresh();
+    }}
+  />;
+}
+
+function Preview({ job, onReuse, onDelete }: {
+  job: Job | undefined;
+  onReuse: (job: Job) => void;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const download = useMutation({
+    mutationFn: async (id: string) => {
+      const url = await imageUrl(id, true);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.referrerPolicy = "no-referrer";
+      anchor.click();
+    },
+  });
+  const remove = useMutation({ mutationFn: onDelete });
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <section className="preview-panel" aria-labelledby="preview-heading">
+      <div className="preview-heading">
+        <h2 id="preview-heading"><ImageIcon size={17} /> Image preview</h2>
+        <div aria-live="polite">
+          {job ? <StatusBadge status={job.status} /> : <span className="sample-badge">Sample output</span>}
+        </div>
+      </div>
+      <div className="stage">
+        <div className="preview-frame">
+          {!job ? (
+            <img src="/baseline-sample.png" alt="A blue ceramic mug on a wooden table in soft morning light" />
+          ) : job.status === "COMPLETED" ? (
+            <OutputImage key={job.id} job={job} />
+          ) : (
+            <div className="preview-message" role="status">
+              {job.status === "PENDING" || job.status === "SUBMITTING"
+                ? <LoaderCircle className="spinner" size={32} />
+                : <ImageIcon size={30} />}
+              <strong>{statusNames[job.status]}</strong>
+              <p>{job.error ?? "Your image will appear here when the job finishes."}</p>
+              {job.status === "UNKNOWN" ? <p>Keep this job open while the API checks its outcome.</p> : null}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="preview-footer">
+        <div className="preview-caption">
+          <p title={job?.prompt ?? samplePrompt}>{job?.prompt ?? samplePrompt}</p>
+          <div className="caption-meta">
+            <span>768 × 1152</span><span>PNG</span>
+            {job ? <><span>Seed {job.seed}</span><Elapsed job={job} /></> : null}
+          </div>
+        </div>
+        {job ? (
+          <div className="preview-actions">
+            {job.status === "COMPLETED" ? (
+              <Button onClick={() => download.mutate(job.id)} disabled={download.isPending}>
+                <ArrowDownToLine size={16} />{download.isPending ? "Preparing…" : "Download"}
+              </Button>
+            ) : null}
+            {!isActive(job.status) ? (
+              <>
+                <Button variant="ghost" onClick={() => onReuse(job)}>
+                  <RotateCcw size={15} />{job.status === "FAILED" ? "Retry settings" : "Reuse settings"}
+                </Button>
+                <Button variant="ghost" className="delete-button" aria-label="Delete job"
+                  onClick={() => setConfirm(true)}><Trash2 size={16} /></Button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {confirm && job ? (
+        <div className="confirmation" role="group" aria-label="Confirm deletion">
+          <p>Delete this {job.status === "COMPLETED" ? "job and its stored image" : "job"}?</p>
+          <Button onClick={() => setConfirm(false)} disabled={remove.isPending}>Keep job</Button>
+          <Button onClick={() => remove.mutate(job.id)} disabled={remove.isPending}>
+            {remove.isPending ? "Deleting…" : "Delete job"}
+          </Button>
+        </div>
+      ) : null}
+      {remove.error || download.error ? <p className="inline-error" role="alert">{(remove.error ?? download.error)?.message}</p> : null}
+    </section>
+  );
+}
+
+export function App() {
+  const [draft, setDraft] = useState<Draft>({ prompt: "", seed: "" });
+  const [selection, select] = useState<string | null>(null);
+  const [gallery, setGallery] = useState(false);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const queryClient = useQueryClient();
+  const history = useInfiniteQuery({
+    queryKey: historyKey,
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => listJobs(pageParam, signal),
+    getNextPageParam: (lastPage, _, offset) => lastPage.length === PAGE_SIZE ? offset + PAGE_SIZE : undefined,
+  });
+  const submitted = useMutation({
+    mutationFn: async (input: Draft) => {
+      const ticket = await submissionTicket(input);
+      const result = await submitJob(input, ticket.id);
+      ticket.acknowledge();
+      return result;
+    },
+    onSuccess: (job) => {
+      select(job.id);
+      queryClient.setQueryData(historyKey, (data: typeof history.data) => data
+        ? { ...data, pages: [[job, ...(data.pages[0] ?? []).filter((item) => item.id !== job.id)], ...data.pages.slice(1)] }
+        : { pages: [[job]], pageParams: [0] });
+      void queryClient.invalidateQueries({ queryKey: historyKey });
+    },
+  });
+  const savedJobs = [...new Map(history.data?.pages.flat().map((job) => [job.id, job])).values()];
+  const activeJobs = savedJobs.filter((job) => isActive(job.status));
+  const polled = useQueries({ queries: activeJobs.map((job) => queryOptions({
+    queryKey: ["job", job.id],
+    queryFn: ({ signal }) => readJobStatus(job.id, signal),
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const current = query.state.data;
+      if (!isActive(current?.job.status ?? job.status)) return false;
+      if (query.state.status === "error") return 20_000;
+      return current?.delay ?? (job.status === "UNKNOWN" ? 20_000 : 3000);
+    },
+  })) });
+  const refreshed = new Map(polled.flatMap(({ data }) => data ? [[data.job.id, data.job]] : []));
+  const jobs = savedJobs.map((job) => refreshed.get(job.id) ?? job);
+  const selectedJob = jobs.find((job) => job.id === selection) ?? jobs[0];
+  const visibleJobs = gallery ? jobs.filter((job) => job.status === "COMPLETED") : jobs;
+  const seedIsValid = validSeed(draft.seed);
+
+  function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const prompt = draft.prompt.trim();
+    if (!prompt || !seedIsValid || submitted.isPending) return;
+    submitted.mutate({ prompt, seed: draft.seed ? BigInt(draft.seed).toString() : "" });
+  }
+
+  function reuse(job: Job) {
+    setDraft({ prompt: job.prompt, seed: job.seed });
+    promptRef.current?.focus();
+  }
+
+  async function remove(id: string) {
+    await deleteJob(id);
+    queryClient.removeQueries({ queryKey: ["image", id] });
+    await queryClient.invalidateQueries({ queryKey: historyKey });
+  }
+
+  return (
+    <>
+      <header className="site-header">
+        <div className="shell header-inner">
+          <div className="brand"><div className="brand-mark"><Aperture size={23} /></div>Qwen Studio</div>
+          <div className="header-label"><span /> Local workspace</div>
+        </div>
+      </header>
+      <main className="shell">
+        <div className="intro"><h1>Image workspace</h1><p>Generate images with Qwen and revisit your results.</p></div>
+        <div className="workspace">
+          <form className="control-panel" onSubmit={generate}>
+            <div className="control-heading"><Sparkles size={18} /><h2>Generate</h2></div>
+            <div className="prompt-field">
+              <label htmlFor="prompt">Prompt</label>
+              <textarea id="prompt" ref={promptRef} value={draft.prompt}
+                maxLength={4000} rows={5} required placeholder="Describe the image you want to create…"
+                onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} />
+              <div className="prompt-footer">
+                <button type="button" className="text-button"
+                  onClick={() => { setDraft({ ...draft, prompt: samplePrompt }); promptRef.current?.focus(); }}>
+                  Use sample prompt <ArrowUpRight size={13} />
+                </button>
+                <span>{draft.prompt.length} / 4000</span>
+              </div>
+            </div>
+            <div className="model-settings">
+              <h3>Model settings</h3>
+              <dl>
+                <div><dt>Model</dt><dd>Qwen Image 2.1</dd></div>
+                <div><dt>Resolution</dt><dd>768 × 1152</dd></div>
+                <div><dt>Steps</dt><dd>35</dd></div>
+                <div><dt>Guidance</dt><dd>5.0</dd></div>
+              </dl>
+              <label htmlFor="seed">Seed <span>Optional</span></label>
+              <input id="seed" inputMode="numeric" type="text" autoComplete="off" maxLength={19}
+                value={draft.seed} placeholder="Random"
+                aria-invalid={!seedIsValid} aria-describedby={!seedIsValid ? "seed-error" : undefined}
+                onChange={(event) => setDraft({ ...draft, seed: event.target.value })} />
+              {!seedIsValid ? <p id="seed-error" className="field-error">Enter a whole number from 0 to 2⁶³ − 1.</p> : null}
+            </div>
+            <div className="generate-action">
+              <Button variant="primary" type="submit"
+                disabled={!draft.prompt.trim() || !seedIsValid || submitted.isPending}>
+                {submitted.isPending ? <LoaderCircle className="spinner" size={18} /> : <Sparkles size={17} />}
+                {submitted.isPending ? "Submitting…" : "Generate image"}
+              </Button>
+              {submitted.error ? <p className="field-error" role="alert">{submitted.error.message}</p> : null}
+            </div>
+          </form>
+          <Preview key={selectedJob?.id ?? "sample"} job={selectedJob} onReuse={reuse} onDelete={remove} />
+        </div>
+        <section className="library" aria-labelledby="library-heading">
+          <div className="library-heading">
+            <h2 id="library-heading"><Layers3 size={19} /> Job history</h2>
+            <div className="view-toggle" aria-label="History view" role="group">
+              <Button variant="ghost" aria-pressed={!gallery} onClick={() => setGallery(false)}>All jobs</Button>
+              <Button variant="ghost" aria-pressed={gallery} onClick={() => setGallery(true)}>Gallery</Button>
+            </div>
+          </div>
+          {history.isPending ? <p className="library-message" role="status">Loading job history…</p> : null}
+          {history.isError ? <div className="library-message" role="alert">
+            <span>{history.error.message}</span><Button onClick={() => void history.refetch()}>Retry</Button>
+          </div> : null}
+          {polled.some((query) => query.isError) ? <p className="library-message" role="status">A job status could not be refreshed. The studio will retry.</p> : null}
+          {!history.isPending && !history.isError && visibleJobs.length === 0
+            ? <p className="library-message">{gallery ? "No completed images on the loaded pages." : "Your generated images and pending jobs will appear here."}</p> : null}
+          <ul className={gallery ? "gallery-grid" : "job-list"}>
+            {visibleJobs.map((job) => (
+              <li key={job.id}>
+                <button className="job-row" aria-pressed={selectedJob?.id === job.id} onClick={() => {
+                  select(job.id);
+                  document.getElementById("preview-heading")?.scrollIntoView?.({ block: "nearest" });
+                }}>
+                  {gallery ? <div className="thumbnail"><OutputImage job={job} thumbnail /></div> : null}
+                  <span className="job-description">
+                    <strong>{job.prompt}</strong><span>{dateFormat.format(new Date(job.createdAt))}</span>
+                  </span>
+                  {!gallery ? <StatusBadge status={job.status} /> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {history.hasNextPage ? <Button className="load-more" disabled={history.isFetchingNextPage}
+            onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? "Loading…" : "Load older jobs"}</Button> : null}
+        </section>
+      </main>
+    </>
+  );
+}

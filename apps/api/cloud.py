@@ -29,7 +29,7 @@ class JobRunner(Protocol):
 
 class Images(Protocol):
     def completion(self, job_id: UUID) -> Mapping[str, object] | None: ...
-    def presign(self, job_id: UUID) -> str: ...
+    def presign(self, job_id: UUID, *, download: bool = False) -> str: ...
     def delete(self, job_id: UUID) -> None: ...
 
 
@@ -88,8 +88,8 @@ class R2Images:
             raise Uncertain("R2 object has incomplete image metadata.")
         return object_info.get("Metadata")
 
-    def presign(self, job_id: UUID) -> str:
-        return R2Storage.from_env().presign_image(job_id)
+    def presign(self, job_id: UUID, *, download: bool = False) -> str:
+        return R2Storage.from_env().presign_image(job_id, download=download)
 
     def delete(self, job_id: UUID) -> None:
         storage = R2Storage.from_env()

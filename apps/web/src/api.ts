@@ -1,0 +1,98 @@
+const statuses = ["SUBMITTING", "PENDING", "UNKNOWN", "COMPLETED", "FAILED"] as const;
+export type Status = (typeof statuses)[number];
+
+export interface Job {
+  id: string;
+  prompt: string;
+  seed: string;
+  status: Status;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  objectKey: string | null;
+  inferenceDurationMs: number | null;
+  error: string | null;
+}
+
+export interface Draft {
+  prompt: string;
+  seed: string;
+}
+
+export const PAGE_SIZE = 20;
+export const jobPath = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
+export const isActive = (status: Status) => status !== "COMPLETED" && status !== "FAILED";
+
+export class ApiError extends Error {}
+
+async function request(path: string, options?: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(path, options);
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    throw new ApiError("Could not reach the local API. Check that it is running and try again.");
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const detail = body && typeof body === "object" && "detail" in body ? body.detail : null;
+    throw new ApiError(typeof detail === "string" ? detail : `The local API returned HTTP ${response.status}.`);
+  }
+  return response;
+}
+
+function readJob(value: unknown): Job {
+  if (!value || typeof value !== "object") throw new ApiError("The API returned an invalid job.");
+  const job = value as Partial<Job>;
+  if (
+    typeof job.id !== "string" || typeof job.prompt !== "string" ||
+    typeof job.seed !== "string" || typeof job.createdAt !== "string" ||
+    typeof job.updatedAt !== "string" || !job.status || !statuses.includes(job.status) ||
+    (job.completedAt !== null && typeof job.completedAt !== "string") ||
+    (job.objectKey !== null && typeof job.objectKey !== "string") ||
+    (job.inferenceDurationMs !== null && typeof job.inferenceDurationMs !== "number") ||
+    (job.error !== null && typeof job.error !== "string")
+  ) throw new ApiError("The API returned an invalid job.");
+  return job as Job;
+}
+
+export async function listJobs(offset: number, signal?: AbortSignal): Promise<Job[]> {
+  const response = await request(`/api/jobs?limit=${PAGE_SIZE}&offset=${offset}`, { signal });
+  const data: unknown = await response.json();
+  if (!Array.isArray(data)) throw new ApiError("The API returned invalid job history.");
+  return data.map(readJob);
+}
+
+export async function readJobStatus(id: string, signal?: AbortSignal) {
+  const response = await request(jobPath(id), { signal });
+  const delay = Number(response.headers.get("Retry-After"));
+  return { job: readJob(await response.json()), delay: Number.isFinite(delay) && delay > 0 ? delay * 1000 : 3000 };
+}
+
+export async function submitJob(draft: Draft, key: string): Promise<Job> {
+  const response = await request("/api/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body: JSON.stringify({ prompt: draft.prompt, seed: draft.seed || null }),
+  });
+  return readJob(await response.json());
+}
+
+export async function imageUrl(id: string, download = false, signal?: AbortSignal): Promise<string> {
+  const response = await request(`${jobPath(id)}/image-url${download ? "?download=true" : ""}`, { signal });
+  const data: unknown = await response.json();
+  if (data && typeof data === "object" && "imageUrl" in data && typeof data.imageUrl === "string") {
+    let url: URL;
+    try {
+      url = new URL(data.imageUrl);
+    } catch {
+      throw new ApiError("The API returned an invalid image URL.");
+    }
+    if (url.protocol === "https:" && url.hostname.endsWith(".r2.cloudflarestorage.com")) return url.href;
+  }
+  throw new ApiError("The API returned an invalid R2 image URL.");
+}
+
+export async function deleteJob(id: string): Promise<void> {
+  await request(jobPath(id), { method: "DELETE" });
+}

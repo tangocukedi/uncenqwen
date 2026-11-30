@@ -33,6 +33,8 @@ def job_view(job: Job) -> JobView:
     completion = Completion.model_validate(job.completion) if job.completion else None
     return JobView(
         id=UUID(job.id),
+        prompt=job.prompt,
+        seed=str(job.seed),
         status=job.status,
         createdAt=datetime.fromisoformat(job.created_at),
         updatedAt=datetime.fromisoformat(job.updated_at),

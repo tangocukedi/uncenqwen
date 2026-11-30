@@ -81,3 +81,24 @@ Live testing requires explicit approval to deploy the Modal app and submit a bil
 Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
 
 This milestone uses the validated 768 × 1152 baseline with 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.
+
+## Local image studio
+
+Start the local job API on port 8000, then use Node 24 and pnpm 10 to run the frontend.
+
+```sh
+cd apps/web
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://127.0.0.1:5173`. The dev server forwards `/api` to localhost port 8000. The blue mug shown in an empty workspace is a labeled sample from the Milestone 3 smoke test. Job history is loaded from SQLite through the API. To view that smoke job's saved history, point the API at `sqlite:///./artifacts/milestone-3.db` if the file exists locally.
+
+The API starts with cloud operations disabled. Obtain approval before enabling them and running a generation or performing live R2 checks. The browser sends the prompt and optional seed to FastAPI, and completed images load directly from R2 through short-lived links.
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```

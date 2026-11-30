@@ -15,3 +15,6 @@ artifacts/
 *.gguf
 *.safetensors
 qwen-jobs.db*
+node_modules/
+apps/web/dist/
+apps/web/test-results/
