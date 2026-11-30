@@ -14,6 +14,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from apps.api.cloud import Images, JobRunner, ModalRunner, R2Images
 from apps.api.database import Job, Jobs, database_engine, utc_now
+from apps.api.inkling import (
+    InklingJobs,
+    InklingNotFound,
+    InklingReply,
+    InklingRequest,
+    InklingSubmission,
+    InklingUnavailable,
+    InvalidImage,
+)
 from apps.api.jobs import TERMINAL, DuplicateKey, JobService, QueueFull, job_view
 from apps.api.schemas import GenerationRequest, ImageLink, JobView
 from inference.r2 import URL_TTL_SECONDS
@@ -30,6 +39,7 @@ def create_app(
     images: Images,
     *,
     cloud_enabled: bool = False,
+    inkling_enabled: bool = False,
     active_limit: int = 4,
 ) -> FastAPI:
     if active_limit <= 0:
@@ -37,6 +47,7 @@ def create_app(
     engine = database_engine(database_url)
     jobs = Jobs(engine)
     service = JobService(jobs, runner, images, active_limit)
+    inkling_jobs = InklingJobs()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -53,7 +64,7 @@ def create_app(
         finally:
             await run_in_threadpool(engine.dispose)
 
-    app = FastAPI(title="Qwen Image API", lifespan=lifespan)
+    app = FastAPI(title="Qwen Image API", lifespan=lifespan, max_body_size=6 * 1024 * 1024)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.exception_handler(RequestValidationError)
@@ -86,6 +97,32 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/api/inkling", status_code=202)
+    def inkling(payload: InklingRequest, request: Request, response: Response) -> InklingSubmission:
+        check_origin(request)
+        if not inkling_enabled:
+            raise HTTPException(503, "Inkling cloud inference is disabled.")
+        try:
+            submission = inkling_jobs.submit(payload)
+        except InvalidImage as error:
+            raise HTTPException(422, str(error)) from None
+        except InklingUnavailable as error:
+            raise HTTPException(503, str(error)) from None
+        response.headers["Cache-Control"] = "no-store"
+        return submission
+
+    @app.get("/api/inkling/{ticket}")
+    def inkling_status(ticket: str, request: Request, response: Response) -> InklingReply:
+        check_origin(request)
+        try:
+            reply = inkling_jobs.poll(ticket)
+        except InklingNotFound as error:
+            raise HTTPException(404, str(error)) from None
+        except InklingUnavailable as error:
+            raise HTTPException(503, str(error)) from None
+        response.headers["Cache-Control"] = "no-store"
+        return reply
 
     @app.post("/api/jobs", status_code=202)
     def submit(
@@ -160,4 +197,5 @@ app = create_app(
     ModalRunner(),
     R2Images(),
     cloud_enabled=os.getenv("QWEN_API_ENABLE_CLOUD") == "1",
+    inkling_enabled=os.getenv("QWEN_API_ENABLE_INKLING") == "1",
 )

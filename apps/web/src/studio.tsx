@@ -10,6 +10,7 @@ import {
   type Draft, type Job, type Status,
 } from "./api";
 import { submissionTicket, validSeed } from "./submission";
+import { Inkling } from "./inkling";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
@@ -188,7 +189,7 @@ function Preview({ job, onReuse, onDelete }: {
   );
 }
 
-export function App() {
+function ImageWorkspace({ hidden }: { hidden: boolean }) {
   const [draft, setDraft] = useState<Draft>({ prompt: "", seed: "" });
   const [selection, select] = useState<string | null>(null);
   const [gallery, setGallery] = useState(false);
@@ -253,14 +254,7 @@ export function App() {
   }
 
   return (
-    <>
-      <header className="site-header">
-        <div className="shell header-inner">
-          <div className="brand"><div className="brand-mark"><Aperture size={23} /></div>Qwen Studio</div>
-          <div className="header-label"><span /> Local workspace</div>
-        </div>
-      </header>
-      <main className="shell">
+      <main className="shell" hidden={hidden}>
         <div className="intro"><h1>Image workspace</h1><p>Generate images with Qwen and revisit your results.</p></div>
         <div className="workspace">
           <form className="control-panel" onSubmit={generate}>
@@ -339,6 +333,24 @@ export function App() {
             onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? "Loading…" : "Load older jobs"}</Button> : null}
         </section>
       </main>
+  );
+}
+
+export function App() {
+  const [workspace, setWorkspace] = useState<"images" | "inkling">("images");
+  return (
+    <>
+      <header className="site-header">
+        <div className="shell header-inner">
+          <div className="brand"><div className="brand-mark"><Aperture size={23} /></div>Qwen Studio</div>
+          <nav className="workspace-nav" aria-label="Workspace">
+            <Button variant="ghost" aria-pressed={workspace === "images"} onClick={() => setWorkspace("images")}>Images</Button>
+            <Button variant="ghost" aria-pressed={workspace === "inkling"} onClick={() => setWorkspace("inkling")}>Ask Inkling</Button>
+          </nav>
+        </div>
+      </header>
+      <ImageWorkspace hidden={workspace !== "images"} />
+      <Inkling hidden={workspace !== "inkling"} />
     </>
   );
 }

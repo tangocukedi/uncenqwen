@@ -1,0 +1,151 @@
+"""Private Modal RPC worker that runs llama.cpp inside an A10 container."""
+
+import http.client
+import json
+import subprocess
+from contextlib import closing
+from time import monotonic, sleep
+
+import modal
+
+from inference.inkling_model import (
+    ALIAS,
+    APP_NAME,
+    BUNDLE,
+    IMAGE_PREFIX,
+    MOUNT,
+    PROJECTOR,
+    VOLUME_NAME,
+    WEIGHTS,
+)
+
+app = modal.App(APP_NAME)
+volume = modal.Volume.from_name(VOLUME_NAME)
+image = (
+    modal.Image.from_registry("nvidia/cuda:12.8.1-devel-ubuntu24.04", add_python="3.12")
+    .entrypoint([])
+    .apt_install("build-essential", "cmake", "git", "ca-certificates")
+    .run_commands(
+        "git clone --depth 1 --branch b12600 https://github.com/ggml-org/llama.cpp /opt/llama.cpp",
+        # The CPU builder has no NVIDIA driver. Modal supplies it to the GPU worker.
+        "cmake -S /opt/llama.cpp -B /opt/llama.cpp/build -DGGML_CUDA=ON "
+        "-DCMAKE_CUDA_ARCHITECTURES=86 -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF "
+        "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined",
+        "cmake --build /opt/llama.cpp/build --target llama-server --parallel 4",
+    )
+    .add_local_python_source("inference")
+)
+
+
+def chat_payload(prompt: str, image_url: str | None) -> str:
+    content: list[dict[str, object]] = [{"type": "text", "text": prompt}]
+    if image_url is not None:
+        if not image_url.startswith(IMAGE_PREFIX) or len(image_url) > 6 * 1024 * 1024:
+            raise ValueError("Inkling expects a bounded inline JPEG.")
+        content.append({"type": "image_url", "image_url": {"url": image_url}})
+    return json.dumps(
+        {
+            "model": ALIAS,
+            "messages": [{"role": "user", "content": content}],
+            "reasoning_effort": "none",
+            "max_tokens": 512,
+            "stream": False,
+        }
+    )
+
+
+@app.cls(
+    image=image,
+    gpu="A10",
+    memory=16384,
+    volumes={MOUNT: volume.with_mount_options(read_only=True)},
+    min_containers=0,
+    max_containers=1,
+    scaledown_window=30,
+    startup_timeout=300,
+    timeout=600,
+    retries=0,
+)
+class Inkling:
+    server: subprocess.Popen[bytes] | None = None
+
+    @modal.enter()
+    def load(self) -> None:
+        if not all((BUNDLE / name).is_file() for name in ("READY", WEIGHTS, PROJECTOR)):
+            raise RuntimeError("Prepare the Inkling model cache before inference.")
+        self.server = subprocess.Popen(
+            [
+                "/opt/llama.cpp/build/bin/llama-server",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8081",
+                "--alias",
+                ALIAS,
+                "-m",
+                str(BUNDLE / WEIGHTS),
+                "--mmproj",
+                str(BUNDLE / PROJECTOR),
+                "--jinja",
+                "-c",
+                "8192",
+                "--parallel",
+                "1",
+                "--n-gpu-layers",
+                "99",
+                "--no-webui",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = monotonic() + 240
+            while self.server.poll() is None and monotonic() < deadline:
+                try:
+                    with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=2)) as conn:
+                        conn.request("GET", "/health")
+                        with conn.getresponse() as reply:
+                            if reply.status == 200:
+                                return
+                except (OSError, http.client.HTTPException):
+                    pass
+                sleep(1)
+            raise RuntimeError("The Inkling runtime failed to start.")
+        except BaseException:
+            self._stop_server()
+            raise
+
+    @modal.exit()
+    def shutdown(self) -> None:
+        self._stop_server()
+
+    def _stop_server(self) -> None:
+        server = self.server
+        if server is not None and server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+
+    @modal.method()
+    def answer(self, prompt: str, image_url: str | None) -> str:
+        body = chat_payload(prompt, image_url)
+        with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=300)) as connection:
+            connection.request(
+                "POST", "/v1/chat/completions", body, {"Content-Type": "application/json"}
+            )
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise RuntimeError("The Inkling runtime rejected the request.")
+                raw = response.read(1024 * 1024 + 1)
+        try:
+            if len(raw) > 1024 * 1024:
+                raise ValueError("Oversized response.")
+            text = json.loads(raw)["choices"][0]["message"]["content"]
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("Empty response.")
+        except (ValueError, KeyError, TypeError, IndexError):
+            raise RuntimeError("The Inkling runtime returned no answer.") from None
+        return text.strip()

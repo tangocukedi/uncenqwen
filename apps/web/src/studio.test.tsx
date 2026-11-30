@@ -39,6 +39,28 @@ afterEach(() => {
 });
 
 describe("generation studio", () => {
+  it("asks Inkling with a prompt and an optional image", async () => {
+    const fetchMock = mount((path) => {
+      if (path.startsWith("/api/jobs?")) return Response.json([]);
+      if (path === "/api/inkling") return Response.json({ id: "test-ticket" }, { status: 202 });
+      if (path === "/api/inkling/test-ticket") return Response.json({ status: "COMPLETED", text: "A blue mug." });
+      return new Response(null, { status: 404 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask Inkling" }));
+    const workspace = within(screen.getByRole("main"));
+    fireEvent.change(workspace.getByRole("textbox", { name: "Question" }), {
+      target: { value: "What is in the image?" },
+    });
+    const file = new File(["fixture"], "mug.png", { type: "image/png" });
+    fireEvent.change(workspace.getByLabelText("Image Optional"), { target: { files: [file] } });
+    fireEvent.click(workspace.getByRole("button", { name: "Ask Inkling" }));
+    await workspace.findByText("A blue mug.");
+    const request = fetchMock.mock.calls.find(([path]) => path === "/api/inkling")?.[1];
+    expect(JSON.parse(String(request?.body))).toEqual({
+      prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==",
+    });
+  });
+
   it("queues one job and switches from polling to a signed preview", async () => {
     const pending: Job = { ...job, status: "PENDING", objectKey: null, completedAt: null, inferenceDurationMs: null };
     let submitted = false;

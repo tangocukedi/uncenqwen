@@ -125,3 +125,23 @@ pnpm build
 Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
 
 The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.
+
+## Ask Inkling on Modal
+
+Use the **Ask Inkling** tab for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp on an A10. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
+
+The quantization and F16 vision projector total about 9.31 GB. Obtain approval before the download, deployment, or GPU invocation. Run the following from the repository root to populate the separate Modal Volume and deploy the Inkling app. The CPU download verifies the checksums of both files at the pinned revision. The worker builds llama.cpp b12600 with CUDA support. [Model card](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/blob/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/README.md)
+
+```sh
+uv run --locked modal run -m inference.inkling_cache::download
+uv run --locked modal deploy -m inference.inkling_app
+```
+
+Start FastAPI with Inkling enabled. This flag is independent of `QWEN_API_ENABLE_CLOUD`, so you can use Inkling without enabling Qwen generation.
+
+```sh
+QWEN_API_ENABLE_INKLING=1 uv run --locked \
+  uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+```
+
+Start the frontend as described above. Open **Ask Inkling**, enter a question, and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)

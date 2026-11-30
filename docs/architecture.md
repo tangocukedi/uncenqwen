@@ -35,3 +35,9 @@ Reading an active job checks Modal's result with a zero output wait. The databas
 ## Browser studio
 
 The Vite app uses a loopback proxy to reach FastAPI on the same origin. TanStack Query loads paginated job history, refreshes active jobs using the API's polling interval, and stops polling terminal jobs. Preview URLs stay in memory. Explicit downloads request a fresh URL signed for an attachment and fetch the image directly from R2. A session storage entry retains the idempotency key for a submission whose response was lost. The entry is indexed by a digest of the draft and contains only the key. The API returns seeds as decimal strings to preserve all 63 bits across JavaScript and Python.
+
+## Inkling inference on Modal
+
+The studio submits a prompt and optional image to `POST /api/inkling`. The API validates and normalizes the image before spawning a private Modal invocation. The browser polls the result with a signed ticket that is valid for the lifetime of the local API process. Inkling has its own opt-in flag, Modal app and model Volume. There is no shared SQLite history or R2 upload for this flow.
+
+The A10 worker starts a loopback llama.cpp server once per container and loads the GGUF and vision projector from the read-only Volume. It returns answer text with a 512-token budget. The worker is capped at one container, scales to zero, and requests zero application retries. Live compatibility and VRAM use remain unverified. [llama.cpp multimodal request format](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)

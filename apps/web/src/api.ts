@@ -96,3 +96,50 @@ export async function imageUrl(id: string, download = false, signal?: AbortSigna
 export async function deleteJob(id: string): Promise<void> {
   await request(jobPath(id), { method: "DELETE" });
 }
+
+function readAttachment(image: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const encoded = typeof reader.result === "string" ? reader.result.split(",")[1] : undefined;
+      if (encoded) resolve(encoded);
+      else reject(new ApiError("The selected image is empty."));
+    };
+    reader.onerror = () => reject(new ApiError("The selected image could not be read."));
+    reader.readAsDataURL(image);
+  });
+}
+
+export async function askInkling(prompt: string, image: File | null): Promise<string> {
+  const imageBase64 = image ? await readAttachment(image) : null;
+  const response = await request("/api/inkling", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, imageBase64 }),
+  });
+  const submission: unknown = await response.json();
+  if (submission && typeof submission === "object" && "id" in submission && typeof submission.id === "string") {
+    return submission.id;
+  }
+  throw new ApiError("The API returned an invalid Inkling job.");
+}
+
+type InklingStatus =
+  | { status: "PENDING" }
+  | { status: "COMPLETED"; text: string }
+  | { status: "FAILED"; error: string };
+
+export async function readInklingStatus(ticket: string, signal?: AbortSignal): Promise<InklingStatus> {
+  const response = await request(`/api/inkling/${encodeURIComponent(ticket)}`, { signal });
+  const answer: unknown = await response.json();
+  if (answer && typeof answer === "object" && "status" in answer) {
+    if (answer.status === "PENDING") return { status: "PENDING" };
+    if (answer.status === "COMPLETED" && "text" in answer && typeof answer.text === "string") {
+      return { status: "COMPLETED", text: answer.text };
+    }
+    if (answer.status === "FAILED" && "error" in answer && typeof answer.error === "string") {
+      return { status: "FAILED", error: answer.error };
+    }
+  }
+  throw new ApiError("The API returned an invalid Inkling result.");
+}
