@@ -63,3 +63,21 @@ uv run --locked --env-file .env.r2 python -m inference.r2_smoke JOB_ID --output 
 ```
 
 [Architecture and measurement boundaries](docs/architecture.md) · [Model and dependency evidence](docs/decisions/0001-qwen-gguf-baseline.md) · [Project specification](docs/project-spec.md)
+
+## Local job API
+
+Run from the repository root. The API binds to localhost and starts with cloud operations disabled. Health and persisted job history are available in this mode.
+
+```sh
+uv sync --locked --python 3.12
+uv run --locked alembic upgrade head
+uv run --locked uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+```
+
+The interactive API docs are at `http://127.0.0.1:8000/docs`. The SQLite file defaults to `qwen-jobs.db`. If you set `DATABASE_URL`, use the same value for Alembic and Uvicorn. The database stores prompts and job metadata locally.
+
+Live testing requires explicit approval to deploy the Modal app and submit a billable job. Once approved, deploy the worker through `uv run --locked modal deploy -m inference.modal_app`. Launch Uvicorn with `QWEN_API_ENABLE_CLOUD=1`, the existing R2 settings (for example `uv run --env-file .env.r2`), `MODAL_R2_SECRET_NAME`, and a `MODAL_APP_NAME` matching the deployed app if you overrode the default. Each submission can allocate a GPU. Polling ambiguous outcomes or deleting completed images can make R2 requests.
+
+Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
+
+This milestone uses the validated 768 × 1152 baseline with 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.

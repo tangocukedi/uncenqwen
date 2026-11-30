@@ -5,7 +5,8 @@ requires-python = "==3.12.*"
 dependencies = ["modal==1.6.4", "pillow==11.3.0", "boto3==1.40.76"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff", "mypy", "boto3-stubs[s3]==1.40.76"]
+dev = [{include-group = "api"}, "pytest>=8", "ruff", "mypy", "boto3-stubs[s3]==1.40.76", "httpx2>=2,<3"]
+api = ["fastapi>=0.115,<1", "sqlalchemy>=2.0,<2.1", "alembic>=1.14,<2", "uvicorn>=0.34,<1"]
 download = ["huggingface-hub==2.5.0; sys_platform == 'linux'"]
 gpu = [
     {include-group = "download"},
@@ -35,7 +36,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["inference"]
+files = ["inference", "apps/api"]
 
 # The Linux-only ML packages have no local Intel macOS installation.
 [[tool.mypy.overrides]]
@@ -43,4 +44,4 @@ module = ["torch", "diffusers", "huggingface_hub"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["inference/tests"]
+testpaths = ["inference/tests", "apps/api/tests"]

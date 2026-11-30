@@ -23,8 +23,13 @@ The baseline targets one L4 at $0.000222 per allocated second. For illustration,
 ## Milestone 2 · Cloudflare R2 integration
 
 
+The worker uploads directly to R2 using a deterministic job key. Conditional writes protect existing objects, and transient storage retries stay inside the upload path. The local integration tests cover upload parameters, duplicate writes, a permission failure, expiration signing, and private download handling. The CLI signs downloads locally and the worker reads credentials from a Modal Secret.
 
 The first R2 smoke attempt failed during Modal worker startup. The client registered a Secret dependency based on a local environment variable that the worker could not see during import. The CLI now attaches the Secret to the R2 invocation using Modal's runtime options. The successful retry validated the new binding.
+
+
+
+## Milestone 3 · FastAPI and asynchronous jobs
 
 
 
