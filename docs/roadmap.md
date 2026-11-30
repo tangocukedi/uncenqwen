@@ -59,6 +59,7 @@ A separate Chromium run used the Vite proxy, real FastAPI, and a migrated tempor
 
 
 
+Version 2 raises the generation ceiling from 512 to 2,048 tokens and reports partial answers when llama.cpp reaches a length limit. The approved redeploy reused the cached CUDA build and model weights. Modal confirmed the L4 configuration and listed zero running containers after rollout. L4 costs about 27% less per GPU second than A10. Live L4 inference, latency, and per-request cost remain unverified. [Modal pricing](https://modal.com/pricing)
 
 ## A10 benchmark · 2026-11-29
 
