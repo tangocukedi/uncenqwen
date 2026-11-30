@@ -64,37 +64,52 @@ uv run --locked --env-file .env.r2 python -m inference.r2_smoke JOB_ID --output 
 
 [Architecture and measurement boundaries](docs/architecture.md) · [Model and dependency evidence](docs/decisions/0001-qwen-gguf-baseline.md) · [Project specification](docs/project-spec.md)
 
-## Local job API
+## Run the studio locally
 
-Run from the repository root. The API binds to localhost and starts with cloud operations disabled. Health and persisted job history are available in this mode.
+Open two terminals and start both from the repository root.
+
+### Terminal 1 · Backend
+
+Install the Python dependencies, apply the SQLite migration, and start FastAPI with cloud operations disabled.
 
 ```sh
 uv sync --locked --python 3.12
 uv run --locked alembic upgrade head
-uv run --locked uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+QWEN_API_ENABLE_CLOUD=0 uv run --locked uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 The interactive API docs are at `http://127.0.0.1:8000/docs`. The SQLite file defaults to `qwen-jobs.db`. If you set `DATABASE_URL`, use the same value for Alembic and Uvicorn. The database stores prompts and job metadata locally.
 
-Live testing requires explicit approval to deploy the Modal app and submit a billable job. Once approved, deploy the worker through `uv run --locked modal deploy -m inference.modal_app`. Launch Uvicorn with `QWEN_API_ENABLE_CLOUD=1`, the existing R2 settings (for example `uv run --env-file .env.r2`), `MODAL_R2_SECRET_NAME`, and a `MODAL_APP_NAME` matching the deployed app if you overrode the default. Each submission can allocate a GPU. Polling ambiguous outcomes or deleting completed images can make R2 requests.
+### Terminal 2 · Frontend
 
-Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
-
-This milestone uses the validated 768 × 1152 baseline with 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.
-
-## Local image studio
-
-Start the local job API on port 8000, then use Node 24 and pnpm 10 to run the frontend.
+Use Node 24 and the project's pinned pnpm version. If pnpm is already installed, use `pnpm install --frozen-lockfile` and `pnpm dev` in `apps/web`. Otherwise, run it through npm.
 
 ```sh
 cd apps/web
-pnpm install --frozen-lockfile
-pnpm dev
+npm exec --yes --package=pnpm@10.34.9 -- pnpm install --frozen-lockfile
+npm exec --yes --package=pnpm@10.34.9 -- pnpm dev
 ```
 
 Open `http://127.0.0.1:5173`. The dev server forwards `/api` to localhost port 8000. The blue mug shown in an empty workspace is a labeled sample from the Milestone 3 smoke test. Job history is loaded from SQLite through the API. To view that smoke job's saved history, point the API at `sqlite:///./artifacts/milestone-3.db` if the file exists locally.
 
-The API starts with cloud operations disabled. Obtain approval before enabling them and running a generation or performing live R2 checks. The browser sends the prompt and optional seed to FastAPI, and completed images load directly from R2 through short-lived links.
+### Generate a real image
+
+Keep the frontend running. Stop the backend with Ctrl+C. From the repository root, apply migrations using the same env file as the live backend, then start it with your existing `.env.r2` and Modal Secret name. This uses the existing `qwen-image-poc` Modal deployment.
+
+```sh
+uv run --locked --env-file .env.r2 alembic upgrade head
+QWEN_API_ENABLE_CLOUD=1 MODAL_R2_SECRET_NAME=qwen-r2 \
+  uv run --locked --env-file .env.r2 \
+  uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+```
+
+In the studio, click **Use sample prompt**, then **Generate image**. This submits a billable GPU job. When the job completes, the preview and download load directly from R2 through short-lived signed URLs. The worker uses the GPU configured in its current Modal deployment.
+
+If startup reports a missing SQLite job schema, rerun the migration above from the repository root. If you set `DATABASE_URL`, Alembic and Uvicorn must use the same value.
+
+Set `MODAL_APP_NAME` if you deployed the worker under a different name. If no deployment exists, obtain approval before creating one with `uv run --locked modal deploy -m inference.modal_app`.
+
+### Frontend checks
 
 ```sh
 pnpm lint
@@ -102,3 +117,9 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+### Call the API directly
+
+Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
+
+The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.

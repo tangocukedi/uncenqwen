@@ -251,3 +251,16 @@ def test_browser_seed_preserves_full_precision_and_idempotency(database: str) ->
     assert runner.calls == 1
     overflow = api.post("/api/jobs", json={"prompt": "a mug", "seed": str(seed + 1)}, headers=key)
     assert overflow.status_code == 422
+
+
+def test_startup_rejects_an_unmigrated_database(tmp_path: Path) -> None:
+    runner, storage = Runner(), Storage()
+    url = f"sqlite:///{tmp_path / 'unmigrated.db'}"
+    with pytest.raises(RuntimeError, match="alembic upgrade head"), client(url, runner, storage):
+        pytest.fail("The API started without its job table.")
+    assert runner.calls == 0
+
+
+def test_startup_accepts_a_migrated_database(database: str) -> None:
+    with client(database, Runner(), Storage()) as api:
+        assert api.get("/api/jobs").json() == []

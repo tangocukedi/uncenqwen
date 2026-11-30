@@ -1,11 +1,15 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import inspect
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from apps.api.cloud import Images, JobRunner, ModalRunner, R2Images
@@ -30,9 +34,26 @@ def create_app(
 ) -> FastAPI:
     if active_limit <= 0:
         raise ValueError("The active job limit must be positive.")
-    jobs = Jobs(database_engine(database_url))
+    engine = database_engine(database_url)
+    jobs = Jobs(engine)
     service = JobService(jobs, runner, images, active_limit)
-    app = FastAPI(title="Qwen Image API")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            has_job_table = await run_in_threadpool(
+                lambda: inspect(engine).has_table(Job.__tablename__)
+            )
+            if not has_job_table:
+                raise RuntimeError(
+                    "The SQLite job schema is missing. Run 'alembic upgrade head' "
+                    "with the same DATABASE_URL and env file as the API."
+                )
+            yield
+        finally:
+            await run_in_threadpool(engine.dispose)
+
+    app = FastAPI(title="Qwen Image API", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.exception_handler(RequestValidationError)
