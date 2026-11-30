@@ -1,5 +1,6 @@
 import base64
 import binascii
+import json
 from io import BytesIO
 from unittest.mock import MagicMock
 
@@ -10,7 +11,7 @@ from PIL import Image
 from apps.api.main import create_app
 from apps.api.tests.test_jobs import Runner, Storage
 from apps.api.tests.test_jobs import database as database
-from inference.inkling_app import chat_payload
+from inference.inkling_app import chat_payload, parse_answer
 
 
 def inkling_client(database: str, enabled: bool = True) -> TestClient:
@@ -84,3 +85,35 @@ def test_bad_image_cross_origin_and_disabled_gate_never_reach_modal(
 def test_worker_rejects_remote_image_urls() -> None:
     with pytest.raises(ValueError, match="inline JPEG"):
         chat_payload("Describe it", "https://example.com/photo.png")
+
+
+@pytest.mark.parametrize("reason", ["stop", "length"])
+def test_worker_preserves_length_finish_reason(reason: str) -> None:
+    assert json.loads(chat_payload("Describe it", None))["max_tokens"] == 2048
+    payload = {"choices": [{"finish_reason": reason, "message": {"content": "A blue mug"}}]}
+    assert parse_answer(json.dumps(payload).encode()) == {
+        "text": "A blue mug",
+        "truncated": reason == "length",
+    }
+
+
+def test_length_limited_result_reaches_status_endpoint(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookup = MagicMock()
+    lookup.return_value.return_value.answer.spawn.return_value.object_id = "fc-InklingFixture"
+    call = MagicMock()
+    call.return_value.get.side_effect = [
+        {"text": "A blue mug", "truncated": True},
+        {"text": "", "truncated": True},
+    ]
+    monkeypatch.setattr("apps.api.inkling.modal.Cls.from_name", lookup)
+    monkeypatch.setattr("apps.api.inkling.modal.FunctionCall.from_id", call)
+    api = inkling_client(database)
+    ticket = api.post("/api/inkling", json={"prompt": "Describe it"}).json()["id"]
+
+    answer = api.get(f"/api/inkling/{ticket}").json()
+    assert answer == {"status": "COMPLETED", "text": "A blue mug", "error": None, "truncated": True}
+    empty = api.get(f"/api/inkling/{ticket}").json()
+    assert empty["status"] == "FAILED"
+    assert empty["error"] == "Inkling reached its limit before returning an answer."

@@ -126,7 +126,7 @@ export async function askInkling(prompt: string, image: File | null): Promise<st
 
 type InklingStatus =
   | { status: "PENDING" }
-  | { status: "COMPLETED"; text: string }
+  | { status: "COMPLETED"; text: string; truncated: boolean }
   | { status: "FAILED"; error: string };
 
 export async function readInklingStatus(ticket: string, signal?: AbortSignal): Promise<InklingStatus> {
@@ -135,7 +135,11 @@ export async function readInklingStatus(ticket: string, signal?: AbortSignal): P
   if (answer && typeof answer === "object" && "status" in answer) {
     if (answer.status === "PENDING") return { status: "PENDING" };
     if (answer.status === "COMPLETED" && "text" in answer && typeof answer.text === "string") {
-      return { status: "COMPLETED", text: answer.text };
+      return {
+        status: "COMPLETED",
+        text: answer.text,
+        truncated: "truncated" in answer && answer.truncated === true,
+      };
     }
     if (answer.status === "FAILED" && "error" in answer && typeof answer.error === "string") {
       return { status: "FAILED", error: answer.error };

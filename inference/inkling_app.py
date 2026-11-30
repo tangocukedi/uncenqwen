@@ -17,7 +17,10 @@ from inference.inkling_model import (
     PROJECTOR,
     VOLUME_NAME,
     WEIGHTS,
+    InklingAnswer,
 )
+
+MAX_OUTPUT_TOKENS = 2048
 
 app = modal.App(APP_NAME)
 volume = modal.Volume.from_name(VOLUME_NAME)
@@ -48,10 +51,28 @@ def chat_payload(prompt: str, image_url: str | None) -> str:
             "model": ALIAS,
             "messages": [{"role": "user", "content": content}],
             "reasoning_effort": "none",
-            "max_tokens": 512,
+            "max_tokens": MAX_OUTPUT_TOKENS,
             "stream": False,
         }
     )
+
+
+def parse_answer(raw: bytes) -> InklingAnswer:
+    try:
+        if len(raw) > 1024 * 1024:
+            raise ValueError("Oversized response.")
+        choice = json.loads(raw)["choices"][0]
+        reason = choice["finish_reason"]
+        if reason not in ("stop", "length"):
+            raise ValueError("Unexpected finish reason.")
+        text = choice["message"].get("content")
+        if text is None and reason == "length":
+            text = ""
+        if not isinstance(text, str) or (not text.strip() and reason == "stop"):
+            raise ValueError("Missing answer text.")
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        raise RuntimeError("The Inkling runtime returned no answer.") from None
+    return {"text": text.strip(), "truncated": reason == "length"}
 
 
 @app.cls(
@@ -130,7 +151,7 @@ class Inkling:
                 server.wait()
 
     @modal.method()
-    def answer(self, prompt: str, image_url: str | None) -> str:
+    def answer(self, prompt: str, image_url: str | None) -> InklingAnswer:
         body = chat_payload(prompt, image_url)
         with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=300)) as connection:
             connection.request(
@@ -140,12 +161,4 @@ class Inkling:
                 if response.status != 200:
                     raise RuntimeError("The Inkling runtime rejected the request.")
                 raw = response.read(1024 * 1024 + 1)
-        try:
-            if len(raw) > 1024 * 1024:
-                raise ValueError("Oversized response.")
-            text = json.loads(raw)["choices"][0]["message"]["content"]
-            if not isinstance(text, str) or not text.strip():
-                raise ValueError("Empty response.")
-        except (ValueError, KeyError, TypeError, IndexError):
-            raise RuntimeError("The Inkling runtime returned no answer.") from None
-        return text.strip()
+        return parse_answer(raw)

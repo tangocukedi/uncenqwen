@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ImagePlus, LoaderCircle, MessageSquareText } from "lucide-react";
+import { ImagePlus, LoaderCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -37,14 +37,10 @@ export function Inkling({ hidden }: { hidden: boolean }) {
   }
 
   return (
-    <main className="shell" hidden={hidden}>
-      <div className="intro">
-        <h1>Ask Inkling</h1>
-        <p>Ask a question or attach an image for Inkling 2 Mini to describe.</p>
-      </div>
+    <div id="analyze-workspace" hidden={hidden}>
       <div className="workspace inkling-workspace">
         <form className="control-panel" onSubmit={submit}>
-          <div className="control-heading"><MessageSquareText size={18} /><h2>Inkling 2 Mini</h2></div>
+          <h2 className="control-heading">Ask a question</h2>
           <div>
             <Label htmlFor="inkling-prompt">Question</Label>
             <Textarea
@@ -72,13 +68,13 @@ export function Inkling({ hidden }: { hidden: boolean }) {
           </div>
           <div className="generate-action">
             <Button variant="primary" type="submit" disabled={!prompt.trim() || Boolean(attachmentError) || waiting}>
-              {waiting ? <LoaderCircle size={18} className="spinner" /> : <MessageSquareText size={17} />}
-              {waiting ? "Waiting for Inkling…" : "Ask Inkling"}
+              {waiting ? <LoaderCircle aria-hidden="true" size={18} className="spinner" /> : null}
+              {waiting ? "Waiting…" : "Send question"}
             </Button>
           </div>
         </form>
         <section className="preview-panel" aria-labelledby="inkling-answer">
-          <div className="preview-heading"><h2 id="inkling-answer"><MessageSquareText size={17} /> Answer</h2></div>
+          <div className="preview-heading"><h2 id="inkling-answer">Answer</h2></div>
           <div className="inkling-answer">
             {answer.isError ? <div role="alert">
               <p>{answer.error.message}</p>
@@ -89,11 +85,16 @@ export function Inkling({ hidden }: { hidden: boolean }) {
               : submission.isError ? <p role="alert">{submission.error.message}</p>
               : waiting ? <p role="status">Waiting for the Inkling answer from Modal.</p>
               : result?.status === "FAILED" ? <p role="alert">{result.error}</p>
-              : result?.status === "COMPLETED" ? <p aria-live="polite" className="inkling-answer-text">{result.text}</p>
+              : result?.status === "COMPLETED" ? <div aria-live="polite">
+                {result.truncated ? (
+                  <p className="mb-3 text-amber">Inkling reached its output limit. This answer is incomplete.</p>
+                ) : null}
+                <p className="inkling-answer-text">{result.text}</p>
+              </div>
               : <p>Your answer will appear here.</p>}
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

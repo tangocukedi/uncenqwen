@@ -70,12 +70,14 @@ Open two terminals and start both from the repository root.
 
 ### Terminal 1 · Backend
 
-Install the Python dependencies, apply the SQLite migration, and start FastAPI with cloud operations disabled.
+From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with both Studio modes enabled. **Create** uses Qwen Image 2.1 and **Analyze** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
 
 ```sh
 uv sync --locked --python 3.12
-uv run --locked alembic upgrade head
-QWEN_API_ENABLE_CLOUD=0 uv run --locked uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+uv run --locked --env-file .env.r2 alembic upgrade head
+QWEN_API_ENABLE_INKLING=1 QWEN_API_ENABLE_CLOUD=1 MODAL_R2_SECRET_NAME=qwen-r2 \
+  uv run --locked --env-file .env.r2 \
+  uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
 ```
 
 The interactive API docs are at `http://127.0.0.1:8000/docs`. The SQLite file defaults to `qwen-jobs.db`. If you set `DATABASE_URL`, use the same value for Alembic and Uvicorn. The database stores prompts and job metadata locally.
@@ -96,18 +98,9 @@ The studio keeps its shadcn/ui component source in `apps/web/src/components/ui`.
 
 ### Generate a real image
 
-Keep the frontend running. Stop the backend with Ctrl+C. From the repository root, apply migrations using the same env file as the live backend, then start it with your existing `.env.r2` and Modal Secret name. This uses the existing `qwen-image-poc` Modal deployment.
-
-```sh
-uv run --locked --env-file .env.r2 alembic upgrade head
-QWEN_API_ENABLE_CLOUD=1 MODAL_R2_SECRET_NAME=qwen-r2 \
-  uv run --locked --env-file .env.r2 \
-  uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
-```
-
 In the studio, click **Use sample prompt**, then **Generate image**. This submits a billable GPU job. When the job completes, the preview and download load directly from R2 through short-lived signed URLs. The worker uses the GPU configured in its current Modal deployment.
 
-If startup reports a missing SQLite job schema, rerun the migration above from the repository root. If you set `DATABASE_URL`, Alembic and Uvicorn must use the same value.
+If startup reports a missing SQLite job schema, rerun the migration in [Terminal 1](#terminal-1--backend) from the repository root.
 
 Set `MODAL_APP_NAME` if you deployed the worker under a different name. If no deployment exists, obtain approval before creating one with `uv run --locked modal deploy -m inference.modal_app`.
 
@@ -126,22 +119,17 @@ Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempoten
 
 The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.
 
-## Ask Inkling on Modal
+## Analyze with Inkling on Modal
 
-Use the **Ask Inkling** tab for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp on an A10. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
+Use **Analyze** for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp on an A10. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
 
-The quantization and F16 vision projector total about 9.31 GB. Obtain approval before the download, deployment, or GPU invocation. Run the following from the repository root to populate the separate Modal Volume and deploy the Inkling app. The CPU download verifies the checksums of both files at the pinned revision. The worker builds llama.cpp b12600 with CUDA support. [Model card](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/blob/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/README.md)
+If you see “Inkling cloud inference is disabled,” restart FastAPI with the [Terminal 1 command](#terminal-1--backend), which sets `QWEN_API_ENABLE_INKLING=1`.
+
+If you need to deploy Inkling to a new Modal environment, obtain approval before the download, deployment, or GPU invocation. The quantization and F16 vision projector total about 9.31 GB. From the repository root, prepare the separate Modal Volume and deploy the worker. The CPU download verifies the checksums of both files at the pinned revision. The worker builds llama.cpp b12600 with CUDA support. [Model card](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/blob/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/README.md)
 
 ```sh
 uv run --locked modal run -m inference.inkling_cache::download
 uv run --locked modal deploy -m inference.inkling_app
 ```
 
-Start FastAPI with Inkling enabled. This flag is independent of `QWEN_API_ENABLE_CLOUD`, so you can use Inkling without enabling Qwen generation.
-
-```sh
-QWEN_API_ENABLE_INKLING=1 uv run --locked \
-  uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
-```
-
-Start the frontend as described above. Open **Ask Inkling**, enter a question, and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)
+In **Analyze**, enter a question and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Click **Send question**. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)

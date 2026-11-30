@@ -39,26 +39,36 @@ afterEach(() => {
 });
 
 describe("generation studio", () => {
-  it("asks Inkling with a prompt and an optional image", async () => {
+  it.each([false, true])("asks Inkling and reports a cutoff when truncated is %s", async (truncated) => {
     const fetchMock = mount((path) => {
       if (path.startsWith("/api/jobs?")) return Response.json([]);
       if (path === "/api/inkling") return Response.json({ id: "test-ticket" }, { status: 202 });
-      if (path === "/api/inkling/test-ticket") return Response.json({ status: "COMPLETED", text: "A blue mug." });
+      if (path === "/api/inkling/test-ticket") return Response.json({ status: "COMPLETED", text: "A blue mug.", truncated });
       return new Response(null, { status: 404 });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Ask Inkling" }));
+    const modes = within(screen.getByRole("navigation", { name: "Workspace" }));
+    expect(screen.getByText(/Qwen Image 2\.1/)).toBeTruthy();
+    fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
+    expect(screen.getByText(/Inkling 2 Mini/)).toBeTruthy();
     const workspace = within(screen.getByRole("main"));
     fireEvent.change(workspace.getByRole("textbox", { name: "Question" }), {
       target: { value: "What is in the image?" },
     });
     const file = new File(["fixture"], "mug.png", { type: "image/png" });
     fireEvent.change(workspace.getByLabelText("Image Optional"), { target: { files: [file] } });
-    fireEvent.click(workspace.getByRole("button", { name: "Ask Inkling" }));
+    fireEvent.click(workspace.getByRole("button", { name: "Send question" }));
     await workspace.findByText("A blue mug.");
+    const notice = workspace.queryByText("Inkling reached its output limit. This answer is incomplete.");
+    if (truncated) expect(notice).not.toBeNull();
+    else expect(notice).toBeNull();
     const request = fetchMock.mock.calls.find(([path]) => path === "/api/inkling")?.[1];
     expect(JSON.parse(String(request?.body))).toEqual({
       prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==",
     });
+    fireEvent.click(modes.getByRole("button", { name: "Create" }));
+    expect(workspace.queryByRole("heading", { name: "Answer" })).toBeNull();
+    fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
+    expect(workspace.getByText("A blue mug.")).toBeTruthy();
   });
 
   it("queues one job and switches from polling to a signed preview", async () => {

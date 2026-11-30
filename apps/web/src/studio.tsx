@@ -1,7 +1,6 @@
 import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Aperture, ArrowDownToLine, ArrowUpRight, Clock3, ImageIcon, Layers3,
-  LoaderCircle, RotateCcw, Sparkles, Trash2,
+  ArrowDownToLine, Clock3, ImageIcon, LoaderCircle, MessageSquareText, RotateCcw, Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -102,7 +101,7 @@ function Preview({ job, onReuse, onDelete }: {
   return (
     <section className="preview-panel" aria-labelledby="preview-heading">
       <div className="preview-heading">
-        <h2 id="preview-heading"><ImageIcon size={17} /> Image preview</h2>
+        <h2 id="preview-heading">Preview</h2>
         <div aria-live="polite">
           {job ? <StatusBadge status={job.status} /> : <Badge className="sample-badge">Sample output</Badge>}
         </div>
@@ -254,11 +253,10 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
   }
 
   return (
-      <main className="shell" hidden={hidden}>
-        <div className="intro"><h1>Image workspace</h1><p>Generate images with Qwen and revisit your results.</p></div>
+      <div id="create-workspace" hidden={hidden}>
         <div className="workspace">
           <form className="control-panel" onSubmit={generate}>
-            <div className="control-heading"><Sparkles size={18} /><h2>Generate</h2></div>
+            <h2 className="control-heading">Create an image</h2>
             <div className="prompt-field">
               <Label htmlFor="prompt">Prompt</Label>
               <Textarea id="prompt" ref={promptRef} value={draft.prompt}
@@ -267,7 +265,7 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
               <div className="prompt-footer">
                 <button type="button" className="text-button"
                   onClick={() => { setDraft({ ...draft, prompt: samplePrompt }); promptRef.current?.focus(); }}>
-                  Use sample prompt <ArrowUpRight size={13} />
+                  Use sample prompt
                 </button>
                 <span>{draft.prompt.length} / 4000</span>
               </div>
@@ -275,7 +273,6 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
             <div className="model-settings">
               <h3>Model settings</h3>
               <dl>
-                <div><dt>Model</dt><dd>Qwen Image 2.1</dd></div>
                 <div><dt>Resolution</dt><dd>768 × 1152</dd></div>
                 <div><dt>Steps</dt><dd>35</dd></div>
                 <div><dt>Guidance</dt><dd>5.0</dd></div>
@@ -290,7 +287,7 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
             <div className="generate-action">
               <Button variant="primary" type="submit"
                 disabled={!draft.prompt.trim() || !seedIsValid || submitted.isPending}>
-                {submitted.isPending ? <LoaderCircle className="spinner" size={18} /> : <Sparkles size={17} />}
+                {submitted.isPending ? <LoaderCircle aria-hidden="true" className="spinner" size={18} /> : null}
                 {submitted.isPending ? "Submitting…" : "Generate image"}
               </Button>
               {submitted.error ? <p className="field-error" role="alert">{submitted.error.message}</p> : null}
@@ -300,7 +297,7 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
         </div>
         <section className="library" aria-labelledby="library-heading">
           <div className="library-heading">
-            <h2 id="library-heading"><Layers3 size={19} /> Job history</h2>
+            <h2 id="library-heading">Job history</h2>
             <div className="view-toggle" aria-label="History view" role="group">
               <Button variant="ghost" aria-pressed={!gallery} onClick={() => setGallery(false)}>All jobs</Button>
               <Button variant="ghost" aria-pressed={gallery} onClick={() => setGallery(true)}>Gallery</Button>
@@ -332,25 +329,29 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
           {history.hasNextPage ? <Button className="load-more" disabled={history.isFetchingNextPage}
             onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? "Loading…" : "Load older jobs"}</Button> : null}
         </section>
-      </main>
+      </div>
   );
 }
 
 export function App() {
-  const [workspace, setWorkspace] = useState<"images" | "inkling">("images");
+  const [workspace, setWorkspace] = useState<"create" | "analyze">("create");
+  const creating = workspace === "create";
   return (
-    <>
-      <header className="site-header">
-        <div className="shell header-inner">
-          <div className="brand"><div className="brand-mark"><Aperture size={23} /></div>Qwen Studio</div>
-          <nav className="workspace-nav" aria-label="Workspace">
-            <Button variant="ghost" aria-pressed={workspace === "images"} onClick={() => setWorkspace("images")}>Images</Button>
-            <Button variant="ghost" aria-pressed={workspace === "inkling"} onClick={() => setWorkspace("inkling")}>Ask Inkling</Button>
-          </nav>
-        </div>
+    <main className="shell">
+      <header className="studio-heading">
+        <h1>Studio</h1>
       </header>
-      <ImageWorkspace hidden={workspace !== "images"} />
-      <Inkling hidden={workspace !== "inkling"} />
-    </>
+      <div className="workspace-toolbar">
+        <nav className="workspace-nav" aria-label="Workspace">
+          <Button variant="ghost" aria-controls="create-workspace" aria-pressed={creating}
+            onClick={() => setWorkspace("create")}><ImageIcon aria-hidden="true" size={16} />Create</Button>
+          <Button variant="ghost" aria-controls="analyze-workspace" aria-pressed={!creating}
+            onClick={() => setWorkspace("analyze")}><MessageSquareText aria-hidden="true" size={16} />Analyze</Button>
+        </nav>
+        <p className="active-model" aria-live="polite"><span>Model</span> {creating ? "Qwen Image 2.1" : "Inkling 2 Mini"}</p>
+      </div>
+      <ImageWorkspace hidden={!creating} />
+      <Inkling hidden={creating} />
+    </main>
   );
 }

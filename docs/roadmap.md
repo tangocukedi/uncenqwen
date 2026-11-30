@@ -40,6 +40,7 @@ FastAPI, SQLite, SQLAlchemy, and Alembic support job submission, polling, histor
 
 **Status:** Complete on 2026-11-29. The local integration checks and the approved live browser test passed.
 
+The React studio provides generation, asynchronous status, paginated history, a gallery, signed preview and download, and confirmed deletion. Failed jobs can refill the form for an intentional resubmission. The UI uses the fixed Qwen baseline and retains a submission key if the API response is lost. The API returns prompts and full-precision seeds for reuse. Create and Analyze share one workspace toolbar that names the active model. Switching modes preserves the draft and result for each task.
 
 The mocked UI tests cover submission and polling, reuse and confirmed deletion, and retrying a lost response with the same key. The production build was previewed in headless Chromium at desktop and mobile widths with a local mock API.
 
@@ -54,6 +55,7 @@ A separate Chromium run used the Vite proxy, real FastAPI, and a migrated tempor
 | 6 · AI inference optimization | Unstarted |
 
 ## Inkling text and image questions
+
 
 
 
