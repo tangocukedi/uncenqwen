@@ -38,9 +38,13 @@ FastAPI, SQLite, SQLAlchemy, and Alembic support job submission, polling, histor
 
 ## Milestone 4 · React frontend
 
+**Status:** Complete on 2026-11-29. The local integration checks and the approved live browser test passed.
 
 
 The mocked UI tests cover submission and polling, reuse and confirmed deletion, and retrying a lost response with the same key. The production build was previewed in headless Chromium at desktop and mobile widths with a local mock API.
+
+A separate Chromium run used the Vite proxy, real FastAPI, and a migrated temporary SQLite database with simulated Modal and R2 adapters. It verified browser submission, persisted history after reload, polling through completion, image preview, attachment download, and the gallery. The Vite proxy preserves the browser-facing Host header so FastAPI can validate same-origin requests.
+
 
 ## Later milestones
 
@@ -48,3 +52,9 @@ The mocked UI tests cover submission and polling, reuse and confirmed deletion, 
 | --- | --- |
 | 5 · Distributed systems and message brokers | Unstarted |
 | 6 · AI inference optimization | Unstarted |
+
+## A10 benchmark · 2026-11-29
+
+
+
+The A10's measured inference time was about 20% lower than the L4 browser run's 151.60 seconds. The A10 container started sooner in these two runs. A single run per GPU cannot establish typical scheduling wait. At the published rates, GPU and host RAM for the measured model-loading and inference phases would cost roughly $0.054 on the A10 versus $0.053 on the L4. These estimates exclude CPU, the rest of container startup, idle time, and credits. Modal reported zero running containers after the test. Per-run billing remains unverified. [Modal pricing](https://modal.com/pricing)

@@ -1,6 +1,6 @@
 # Qwen image inference proof of concept
 
-Milestone 1 runs one text-to-image baseline on a Modal L4 and retrieves the PNG on the local Mac. The implementation and local tests are ready. The [roadmap](docs/roadmap.md) tracks live acceptance.
+The project runs a text-to-image pipeline on Modal and retrieves PNGs on the local Mac. The worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
 
 ## Local setup
 
@@ -19,7 +19,7 @@ Defaults are in [.env.example](.env.example). To override them, copy the example
 
 ## Approved cloud smoke test
 
-Obtain approval for the CPU cache setup and the 24.11 GB download before step 1, and for one billable L4 run before step 2. Each command runs an ephemeral app. Modal builds the required images, and the named Volume persists after the app exits.
+Obtain approval for the CPU cache setup and the 24.11 GB download before step 1, and for one billable GPU run before step 2. Each command runs an ephemeral app. Modal builds the required images, and the named Volume persists after the app exits.
 
 1. Populate the cache on a CPU worker. Wait for successful completion.
 
@@ -35,7 +35,7 @@ Obtain approval for the CPU cache setup and the 24.11 GB download before step 1,
 
 3. Inspect the retrieved PNG. Record the CLI's JSON measurements in [docs/roadmap.md](docs/roadmap.md), along with the Modal run identifiers, termination status, and the corresponding usage from the Modal dashboard. The JSON omits prompt text. For a custom prompt, the CLI accepts `--prompt` and `--seed`. Prompt arguments may be retained in local shell history.
 
-An interrupted download can be resumed by running the CPU command again after approval. If the L4 exhausts memory or times out, retain the failure and measurements available in Modal before deciding on another experiment. The source configures zero application retries and a single GPU type. Review Modal's invocation status before manually repeating an ambiguous run.
+An interrupted download can be resumed by running the CPU command again after approval. If the GPU exhausts memory or times out, retain the failure and measurements available in Modal before deciding on another experiment. The source configures zero application retries and a single GPU type. Review Modal's invocation status before manually repeating an ambiguous run.
 
 ## Private R2 smoke test
 

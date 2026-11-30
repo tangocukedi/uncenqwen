@@ -26,7 +26,7 @@ from inference.smoke import (
 )
 
 app = modal.App(os.getenv("MODAL_APP_NAME", "qwen-image-poc"))
-gpu = os.getenv("MODAL_GPU_TYPE", "L4")
+gpu = os.getenv("MODAL_GPU_TYPE", "A10")
 idle_seconds = int(os.getenv("MODAL_SCALEDOWN_SECONDS", "30"))
 
 
