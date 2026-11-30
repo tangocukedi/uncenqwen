@@ -10,7 +10,15 @@ import {
   type Draft, type Job, type Status,
 } from "./api";
 import { submissionTicket, validSeed } from "./submission";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const samplePrompt = "A blue ceramic mug on a wooden table in soft morning light.";
 const historyKey = ["jobs"] as const;
@@ -21,7 +29,7 @@ const statusNames: Record<Status, string> = {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function StatusBadge({ status }: { status: Status }) {
-  return <span className={`status status-${status.toLowerCase()}`}><i />{statusNames[status]}</span>;
+  return <Badge className={`status status-${status.toLowerCase()}`}><i />{statusNames[status]}</Badge>;
 }
 
 function Elapsed({ job }: { job: Job }) {
@@ -88,14 +96,14 @@ function Preview({ job, onReuse, onDelete }: {
       anchor.click();
     },
   });
-  const remove = useMutation({ mutationFn: onDelete });
   const [confirm, setConfirm] = useState(false);
+  const remove = useMutation({ mutationFn: onDelete, onSuccess: () => setConfirm(false) });
   return (
     <section className="preview-panel" aria-labelledby="preview-heading">
       <div className="preview-heading">
         <h2 id="preview-heading"><ImageIcon size={17} /> Image preview</h2>
         <div aria-live="polite">
-          {job ? <StatusBadge status={job.status} /> : <span className="sample-badge">Sample output</span>}
+          {job ? <StatusBadge status={job.status} /> : <Badge className="sample-badge">Sample output</Badge>}
         </div>
       </div>
       <div className="stage">
@@ -136,23 +144,46 @@ function Preview({ job, onReuse, onDelete }: {
                 <Button variant="ghost" onClick={() => onReuse(job)}>
                   <RotateCcw size={15} />{job.status === "FAILED" ? "Retry settings" : "Reuse settings"}
                 </Button>
-                <Button variant="ghost" className="delete-button" aria-label="Delete job"
-                  onClick={() => setConfirm(true)}><Trash2 size={16} /></Button>
+                <AlertDialog open={confirm} onOpenChange={(open) => {
+                  if (!remove.isPending) {
+                    setConfirm(open);
+                    if (open) remove.reset();
+                  }
+                }}>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="ghost" className="delete-button" aria-label="Delete job">
+                      <Trash2 size={16} />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogTitle>Delete job?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {job.status === "COMPLETED"
+                        ? "This permanently deletes the stored image and removes the job from history."
+                        : "This removes the job from history."}
+                    </AlertDialogDescription>
+                    {remove.error ? <p className="field-error" role="alert">{remove.error.message}</p> : null}
+                    <AlertDialogFooter>
+                      <AlertDialogCancel asChild>
+                        <Button disabled={remove.isPending}>Keep job</Button>
+                      </AlertDialogCancel>
+                      <AlertDialogAction asChild>
+                        <Button variant="destructive" disabled={remove.isPending} onClick={(event) => {
+                          event.preventDefault();
+                          remove.mutate(job.id);
+                        }}>
+                          {remove.isPending ? "Deleting…" : "Delete job"}
+                        </Button>
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </>
             ) : null}
           </div>
         ) : null}
       </div>
-      {confirm && job ? (
-        <div className="confirmation" role="group" aria-label="Confirm deletion">
-          <p>Delete this {job.status === "COMPLETED" ? "job and its stored image" : "job"}?</p>
-          <Button onClick={() => setConfirm(false)} disabled={remove.isPending}>Keep job</Button>
-          <Button onClick={() => remove.mutate(job.id)} disabled={remove.isPending}>
-            {remove.isPending ? "Deleting…" : "Delete job"}
-          </Button>
-        </div>
-      ) : null}
-      {remove.error || download.error ? <p className="inline-error" role="alert">{(remove.error ?? download.error)?.message}</p> : null}
+      {download.error ? <p className="inline-error" role="alert">{download.error.message}</p> : null}
     </section>
   );
 }
@@ -235,8 +266,8 @@ export function App() {
           <form className="control-panel" onSubmit={generate}>
             <div className="control-heading"><Sparkles size={18} /><h2>Generate</h2></div>
             <div className="prompt-field">
-              <label htmlFor="prompt">Prompt</label>
-              <textarea id="prompt" ref={promptRef} value={draft.prompt}
+              <Label htmlFor="prompt">Prompt</Label>
+              <Textarea id="prompt" ref={promptRef} value={draft.prompt}
                 maxLength={4000} rows={5} required placeholder="Describe the image you want to create…"
                 onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} />
               <div className="prompt-footer">
@@ -255,8 +286,8 @@ export function App() {
                 <div><dt>Steps</dt><dd>35</dd></div>
                 <div><dt>Guidance</dt><dd>5.0</dd></div>
               </dl>
-              <label htmlFor="seed">Seed <span>Optional</span></label>
-              <input id="seed" inputMode="numeric" type="text" autoComplete="off" maxLength={19}
+              <Label htmlFor="seed">Seed <span>Optional</span></Label>
+              <Input id="seed" inputMode="numeric" type="text" autoComplete="off" maxLength={19}
                 value={draft.seed} placeholder="Random"
                 aria-invalid={!seedIsValid} aria-describedby={!seedIsValid ? "seed-error" : undefined}
                 onChange={(event) => setDraft({ ...draft, seed: event.target.value })} />

@@ -92,6 +92,8 @@ npm exec --yes --package=pnpm@10.34.9 -- pnpm dev
 
 Open `http://127.0.0.1:5173`. The dev server forwards `/api` to localhost port 8000. The blue mug shown in an empty workspace is a labeled sample from the Milestone 3 smoke test. Job history is loaded from SQLite through the API. To view that smoke job's saved history, point the API at `sqlite:///./artifacts/milestone-3.db` if the file exists locally.
 
+The studio keeps its shadcn/ui component source in `apps/web/src/components/ui`. The input, textarea, label, badge, button, and Radix-backed alert dialog use the studio's Tailwind theme.
+
 ### Generate a real image
 
 Keep the frontend running. Stop the backend with Ctrl+C. From the repository root, apply migrations using the same env file as the live backend, then start it with your existing `.env.r2` and Modal Secret name. This uses the existing `qwen-image-poc` Modal deployment.

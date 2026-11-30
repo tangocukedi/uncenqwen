@@ -53,11 +53,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .control-panel { @apply flex flex-col gap-5 p-5; }
 .control-heading { @apply flex items-center gap-2.5 text-action; }
 .control-heading h2 { @apply font-display text-[19px] font-semibold text-ink; }
-.prompt-field label, .model-settings label { @apply block text-sm font-medium; }
-.prompt-field textarea, .model-settings input {
+.form-label { @apply block text-sm font-medium; }
+.form-control {
   @apply mt-2 w-full rounded-lg border border-line bg-inset px-3.5 py-3 text-sm text-ink placeholder:text-muted;
 }
-.prompt-field textarea { @apply min-h-32 resize-y leading-relaxed; }
+.textarea { @apply min-h-32 resize-y leading-relaxed; }
 .prompt-footer { @apply mt-2 flex items-center justify-between gap-2 text-xs text-muted; }
 .text-button { @apply flex items-center gap-1 font-medium text-action hover:underline; }
 .model-settings { @apply border-t border-line pt-4; }
@@ -66,8 +66,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .model-settings dl div { @apply flex justify-between gap-3; }
 .model-settings dt { @apply text-muted; }
 .model-settings dd { @apply text-right font-medium tabular-nums; }
-.model-settings label span { @apply ml-1 text-xs font-normal text-muted; }
-.model-settings input { @apply py-2.5; }
+.model-settings .form-label span { @apply ml-1 text-xs font-normal text-muted; }
+.model-settings .form-control { @apply py-2.5; }
 .generate-action { @apply mt-auto; }
 .generate-action .button { @apply w-full; }
 .field-error, .inline-error { @apply mt-2 text-sm text-amber; }
@@ -80,13 +80,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .button-primary { @apply min-h-11 border-transparent bg-action px-4 font-semibold text-canvas hover:bg-[#dce8ff]; }
 .button-secondary { @apply border-line bg-inset text-ink hover:border-muted; }
 .button-ghost { @apply border-transparent text-muted hover:bg-inset hover:text-ink; }
+.button-destructive { @apply border-transparent bg-[#f9b5bb] text-[#381721] hover:bg-[#ffced3]; }
 
 .preview-panel { @apply flex flex-col; }
 .preview-heading, .preview-footer { @apply flex items-center justify-between gap-4 px-5; }
 .preview-heading { @apply min-h-14 py-3; }
 .preview-heading h2, .library-heading h2 { @apply flex items-center gap-2.5 font-display text-[17px] font-semibold; }
 .preview-heading h2 svg, .library-heading h2 svg { @apply text-action; }
-.sample-badge, .status { @apply inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium; }
+.badge { @apply inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium; }
 .sample-badge { @apply border border-line bg-inset text-muted; }
 .status { @apply bg-[#283555] text-action; }
 .status i { @apply size-1.5 rounded-full bg-current; }
@@ -112,8 +113,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .elapsed { @apply inline-flex items-center gap-1; }
 .preview-actions { @apply flex shrink-0 flex-wrap items-center gap-1; }
 .delete-button { @apply px-2.5; }
-.confirmation { @apply mx-5 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-inset p-3 text-sm; }
-.confirmation p { @apply mr-auto; }
+.dialog-overlay { @apply fixed inset-0 z-40 bg-canvas/80; }
+.dialog-content {
+  @apply fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2
+    rounded-2xl border border-line bg-panel p-5 shadow-xl;
+}
+.dialog-title { @apply font-display text-xl font-semibold; }
+.dialog-description { @apply mt-2 text-sm leading-relaxed text-muted; }
+.dialog-footer { @apply mt-5 flex flex-wrap justify-end gap-2; }
 .spinner { animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 

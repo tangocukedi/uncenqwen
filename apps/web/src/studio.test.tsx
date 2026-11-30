@@ -78,8 +78,14 @@ describe("generation studio", () => {
     expect(screen.getByLabelText("Prompt")).toHaveProperty("value", job.prompt);
     expect(screen.getByLabelText("Seed", { exact: false })).toHaveProperty("value", job.seed);
     fireEvent.click(screen.getByRole("button", { name: "Delete job" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete job?" });
+    const cancel = within(dialog).getByRole("button", { name: "Keep job" });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+    fireEvent.keyDown(cancel, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(fetchMock.mock.calls.some(([, request]) => request?.method === "DELETE")).toBe(false);
-    fireEvent.click(within(screen.getByRole("group", { name: "Confirm deletion" })).getByRole("button", { name: "Delete job" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete job" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete job?" })).getByRole("button", { name: "Delete job" }));
     await waitFor(() => expect(deleted).toBe(true));
     await screen.findByText("Your generated images and pending jobs will appear here.");
   });
