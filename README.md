@@ -121,7 +121,7 @@ The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-sp
 
 ## Analyze with Inkling on Modal
 
-Use **Analyze** for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp on an A10. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
+Use **Analyze** for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp and defaults to L4 on deployment. Set `INKLING_GPU_TYPE=A10` in the deploy command to override it. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
 
 If you see “Inkling cloud inference is disabled,” restart FastAPI with the [Terminal 1 command](#terminal-1--backend), which sets `QWEN_API_ENABLE_INKLING=1`.
 

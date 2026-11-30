@@ -1,7 +1,8 @@
-"""Private Modal RPC worker that runs llama.cpp inside an A10 container."""
+"""Private Modal RPC worker for Inkling inference with llama.cpp."""
 
 import http.client
 import json
+import os
 import subprocess
 from contextlib import closing
 from time import monotonic, sleep
@@ -21,6 +22,10 @@ from inference.inkling_model import (
 )
 
 MAX_OUTPUT_TOKENS = 2048
+
+gpu = os.getenv("INKLING_GPU_TYPE", "L4")
+if gpu not in {"L4", "A10"}:
+    raise ValueError("INKLING_GPU_TYPE must be L4 or A10 for the existing CUDA build.")
 
 app = modal.App(APP_NAME)
 volume = modal.Volume.from_name(VOLUME_NAME)
@@ -77,7 +82,7 @@ def parse_answer(raw: bytes) -> InklingAnswer:
 
 @app.cls(
     image=image,
-    gpu="A10",
+    gpu=gpu,
     memory=16384,
     volumes={MOUNT: volume.with_mount_options(read_only=True)},
     min_containers=0,
