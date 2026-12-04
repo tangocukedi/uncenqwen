@@ -64,7 +64,20 @@ uv run --locked --env-file .env.r2 python -m inference.r2_smoke JOB_ID --output 
 
 [Architecture and measurement boundaries](docs/architecture.md) · [Model and dependency evidence](docs/decisions/0001-qwen-gguf-baseline.md) · [Project specification](docs/project-spec.md)
 
-## Run the studio locally
+## Run Studio as a macOS app
+
+From the repo root, build **Studio.app** with Xcode or the Xcode Command Line Tools, `uv`, and Node 24 available. Keep your existing `.env.r2` and Modal credentials in place.
+
+```sh
+bash apps/macos/build.sh
+open artifacts/macos/Studio.app
+```
+
+After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables both **Create** and **Analyze**. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
+
+The build is for this Mac and uses your local checkout, Python environment, and `.env.r2`. It opens the same SQLite database as the browser workflow. Run the build command again after pulling frontend changes or moving the checkout. Model inference still runs on Modal.
+
+## Run the studio locally in a browser
 
 Open two terminals and start both from the repository root.
 

@@ -54,6 +54,11 @@ A separate Chromium run used the Vite proxy, real FastAPI, and a migrated tempor
 | 5 · Distributed systems and message brokers | Unstarted |
 | 6 · AI inference optimization | Unstarted |
 
+## macOS studio
+
+The local Studio.app bundles the React build in a native window and starts the existing FastAPI backend on demand. It shares the checkout's SQLite history, Modal credentials, and R2 configuration with the browser workflow. The [README](../README.md#run-studio-as-a-macos-app) covers building and launching it.
+
+
 ## Inkling text and image questions
 
 

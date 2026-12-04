@@ -36,6 +36,12 @@ Reading an active job checks Modal's result with a zero output wait. The databas
 
 The Vite app uses a loopback proxy to reach FastAPI on the same origin. TanStack Query loads paginated job history, refreshes active jobs using the API's polling interval, and stops polling terminal jobs. Preview URLs stay in memory. Explicit downloads request a fresh URL signed for an attachment and fetch the image directly from R2. A session storage entry retains the idempotency key for a submission whose response was lost. The entry is indexed by a digest of the draft and contains only the key. The API returns seeds as decimal strings to preserve all 63 bits across JavaScript and Python.
 
+## macOS studio
+
+The local build bundles the compiled React assets and a Swift AppKit launcher with a WebKit view. The launcher starts the checkout's Python environment through `uv`, loads `.env.r2`, and uses the same SQLite path and migrations as the browser setup. FastAPI serves both the web build and API on an OS-assigned loopback port. The backend advertises the port over a private pipe once startup completes. Closing the app closes a separate pipe so the backend can shut down even if the launcher exits unexpectedly. Modal jobs already submitted follow their existing lifecycle.
+
+The app embeds the paths to the checkout and `uv` at build time. Keeping the Python environment and cloud configuration on disk lets the native and browser workflows share history and credentials. Moving the checkout requires a rebuild. The app supports direct R2 attachment downloads to the local Downloads folder.
+
 ## Inkling inference on Modal
 
 The studio submits a prompt and optional image to `POST /api/inkling`. The API validates and normalizes the image before spawning a private Modal invocation. The browser polls the result with a signed ticket that is valid for the lifetime of the local API process. Inkling has its own opt-in flag, Modal app and model Volume. There is no shared SQLite history or R2 upload for this flow.
