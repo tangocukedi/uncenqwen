@@ -169,3 +169,11 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
   .spinner { animation: none; }
   .button { transition: none; }
 }
+
+.video-frame { @apply grid aspect-video w-full place-items-center overflow-hidden rounded-lg bg-ink; }
+.video-frame video { @apply h-full max-h-[60vh] w-full object-contain; }
+.video-frame .preview-message, .video-frame .preview-message strong, .video-frame .preview-message svg { @apply text-white; }
+.video-frame .button { @apply text-ink; }
+.video-empty { @apply flex flex-col items-center gap-3 px-5 text-center text-sm text-white/80; }
+.video-thumbnail { @apply grid aspect-video place-items-center overflow-hidden bg-ink; }
+.video-thumbnail video { @apply size-full object-contain; }

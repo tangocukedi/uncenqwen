@@ -71,3 +71,5 @@ Version 2 raises the generation ceiling from 512 to 2,048 tokens and reports par
 
 
 The A10's measured inference time was about 20% lower than the L4 browser run's 151.60 seconds. The A10 container started sooner in these two runs. A single run per GPU cannot establish typical scheduling wait. At the published rates, GPU and host RAM for the measured model-loading and inference phases would cost roughly $0.054 on the A10 versus $0.053 on the L4. These estimates exclude CPU, the rest of container startup, idle time, and credits. Modal reported zero running containers after the test. Per-run billing remains unverified. [Modal pricing](https://modal.com/pricing)
+
+## Video workspace · 2026-12-04

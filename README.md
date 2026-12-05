@@ -1,6 +1,6 @@
-# Qwen image inference proof of concept
+# Studio
 
-The project runs a text-to-image pipeline on Modal and retrieves PNGs on the local Mac. The worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
+Studio opens in **Video** for text-to-video and image-to-video generation with MiniMax-H3. **Image** creates PNGs with Qwen, and **Analyze** accepts questions with optional images. The Qwen worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
 
 ## Local setup
 
@@ -73,7 +73,7 @@ bash apps/macos/build.sh
 open artifacts/macos/Studio.app
 ```
 
-After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables both **Create** and **Analyze**. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
+After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables **Image** and **Analyze**. Video generation reads its own enable flag from the local environment. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
 
 The build is for this Mac and uses your local checkout, Python environment, and `.env.r2`. It opens the same SQLite database as the browser workflow. Run the build command again after pulling frontend changes or moving the checkout. Model inference still runs on Modal.
 
@@ -83,7 +83,7 @@ Open two terminals and start both from the repository root.
 
 ### Terminal 1 · Backend
 
-From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with both Studio modes enabled. **Create** uses Qwen Image 2.1 and **Analyze** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
+From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with the image and analysis workers enabled. **Image** uses Qwen Image 2.1 and **Analyze** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
 
 ```sh
 uv sync --locked --python 3.12
@@ -105,13 +105,13 @@ npm exec --yes --package=pnpm@10.34.9 -- pnpm install --frozen-lockfile
 npm exec --yes --package=pnpm@10.34.9 -- pnpm dev
 ```
 
-Open `http://127.0.0.1:5173`. The dev server forwards `/api` to localhost port 8000. The blue mug shown in an empty workspace is a labeled sample from the Milestone 3 smoke test. Job history is loaded from SQLite through the API. To view that smoke job's saved history, point the API at `sqlite:///./artifacts/milestone-3.db` if the file exists locally.
+Open `http://127.0.0.1:5173`. The dev server forwards `/api` to localhost port 8000. The blue mug shown in an empty Image workspace is a labeled sample from the Milestone 3 smoke test. Job history is loaded from SQLite through the API. To view that smoke job's saved history, point the API at `sqlite:///./artifacts/milestone-3.db` if the file exists locally.
 
 The studio keeps its shadcn/ui component source in `apps/web/src/components/ui`. The input, textarea, label, badge, button, and Radix-backed alert dialog use the studio's Tailwind theme.
 
 ### Generate a real image
 
-In the studio, click **Use sample prompt**, then **Generate image**. This submits a billable GPU job. When the job completes, the preview and download load directly from R2 through short-lived signed URLs. The worker uses the GPU configured in its current Modal deployment.
+In **Image**, click **Use sample prompt**, then **Generate image**. This submits a billable GPU job. When the job completes, the preview and download load directly from R2 through short-lived signed URLs. The worker uses the GPU configured in its current Modal deployment.
 
 If startup reports a missing SQLite job schema, rerun the migration in [Terminal 1](#terminal-1--backend) from the repository root.
 
@@ -131,6 +131,21 @@ pnpm build
 Send `POST /api/jobs` with `Content-Type: application/json`, a unique `Idempotency-Key` header, and a body such as `{"prompt":"A blue ceramic mug on a wooden table","seed":42}`. The response is HTTP 202 with a job ID and a `Location` header. Reuse the same idempotency key for a retry of the same request. Read its status at `GET /api/jobs/{job_id}` and respect `Retry-After`. Use `GET /api/jobs/{job_id}/image-url` for a fresh five-minute download link. `GET /api/jobs` lists recent jobs with `limit` and `offset`. `DELETE /api/jobs/{job_id}` deletes a terminal job and its image.
 
 The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-space negative prompt. You can omit those fields. If you omit the seed, the API chooses and persists one.
+
+## Generate video with MiniMax-H3
+
+Open **Video**, enter a scene description, and optionally attach a starting frame (JPEG, PNG, or WebP up to 4 MiB). **Generate video** queues a 124-frame clip at 24 fps with stereo audio. Completed MP4s appear in Video history with playback and download controls. [MiniMax-H3 model card and license](https://huggingface.co/MiniMaxAI/MiniMax-H3)
+
+The first deployment requires approval for the model download, persistent Modal storage, and worker deployment. The BF16 transformer and text encoder alone total about 124 GB. The configured worker requests one A100 80 GB with 192 GiB of host RAM for CPU offloading. Live memory use, generation time, and cost still need a smoke test. [Diffusers MiniMax-H3 memory guidance](https://github.com/huggingface/diffusers/blob/v0.43.0/docs/source/en/api/pipelines/minimax_h3.md#memory)
+
+After approval, run these commands from the repository root. The first command caches the pinned components on CPU. The second deploys the private worker with zero minimum containers.
+
+```sh
+uv run --locked modal run -m inference.video_cache::download
+H3_GPU_TYPE=A100-80GB uv run --locked modal deploy -m inference.video_app
+```
+
+Set `QWEN_API_ENABLE_VIDEO=1` in the local API environment (or in `.env.r2` for Studio.app), configure the existing R2 credentials and `MODAL_R2_SECRET_NAME`, then restart the API or Studio.app. The browser setup also needs `alembic upgrade head` against its configured SQLite database. Each generation uses billable GPU time. To change the model revision, set the same full `H3_MODEL_REVISION` commit hash for both the cache command and deployment.
 
 ## Analyze with Inkling on Modal
 

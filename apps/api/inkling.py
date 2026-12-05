@@ -1,22 +1,17 @@
 """Validate Inkling requests and track private Modal invocations."""
 
 import base64
-import binascii
 import hmac
 import re
 import secrets
-from io import BytesIO
 from typing import Annotated, Literal
 
 import modal
 from modal import exception
-from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from apps.api.attachments import ENCODED_IMAGE_LIMIT, normalize_image
 from inference.inkling_model import APP_NAME, IMAGE_PREFIX, InklingAnswer
-
-IMAGE_LIMIT = 4 * 1024 * 1024
-ENCODED_IMAGE_LIMIT = 4 * ((IMAGE_LIMIT + 2) // 3)
 
 
 class InklingRequest(BaseModel):
@@ -39,35 +34,12 @@ class InklingSubmission(BaseModel):
     id: str
 
 
-class InvalidImage(ValueError):
-    pass
-
-
 class InklingUnavailable(Exception):
     pass
 
 
 class InklingNotFound(Exception):
     pass
-
-
-def image_data_url(encoded: str) -> str:
-    try:
-        source = base64.b64decode(encoded, validate=True)
-        if len(source) > IMAGE_LIMIT:
-            raise InvalidImage("Choose an image no larger than 4 MiB.")
-        normalized = BytesIO()
-        with Image.open(BytesIO(source), formats=["JPEG", "PNG", "WEBP"]) as image:
-            if image.width * image.height > 16_000_000:
-                raise InvalidImage("Choose an image with at most 16 megapixels.")
-            if getattr(image, "is_animated", False):
-                raise InvalidImage("Choose a still image.")
-            with ImageOps.exif_transpose(image) as oriented:
-                oriented.thumbnail((1280, 1280))
-                oriented.convert("RGB").save(normalized, format="JPEG", quality=90)
-    except (binascii.Error, UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise InvalidImage("Choose a valid JPEG, PNG, or WebP image.") from None
-    return IMAGE_PREFIX + base64.b64encode(normalized.getvalue()).decode("ascii")
 
 
 class InklingJobs:
@@ -78,7 +50,9 @@ class InklingJobs:
         return hmac.digest(self._key, call_id.encode("ascii"), "sha256").hex()
 
     def submit(self, request: InklingRequest) -> InklingSubmission:
-        url = image_data_url(request.imageBase64) if request.imageBase64 is not None else None
+        url = None
+        if request.imageBase64 is not None:
+            url = IMAGE_PREFIX + base64.b64encode(normalize_image(request.imageBase64)).decode()
         try:
             worker = modal.Cls.from_name(APP_NAME, "Inkling")()
             call: modal.FunctionCall[InklingAnswer] = worker.answer.spawn(request.prompt, url)

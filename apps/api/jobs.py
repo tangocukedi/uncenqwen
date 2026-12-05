@@ -7,11 +7,20 @@ from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
+from apps.api.attachments import normalize_image
 from apps.api.cloud import GenerationFailed, Images, JobRunner, Rejected, Uncertain
 from apps.api.database import Job, Jobs, utc_now
-from apps.api.schemas import Completion, GenerationRequest, JobStatus, JobView
-from inference.r2 import image_key
+from apps.api.schemas import (
+    Completion,
+    GenerationRequest,
+    JobStatus,
+    JobView,
+    MediaCompletion,
+    VideoRequest,
+)
+from inference.r2 import image_key, video_key
 from inference.smoke import CFG, HEIGHT, STEPS, WIDTH
+from inference.video_model import MODEL_ID as VIDEO_MODEL_ID
 
 logger = logging.getLogger(__name__)
 TERMINAL = {"COMPLETED", "FAILED"}
@@ -30,7 +39,7 @@ def after(seconds: int) -> str:
 
 
 def job_view(job: Job) -> JobView:
-    completion = Completion.model_validate(job.completion) if job.completion else None
+    completion = MediaCompletion.model_validate(job.completion) if job.completion else None
     return JobView(
         id=UUID(job.id),
         prompt=job.prompt,
@@ -52,16 +61,27 @@ class JobService:
         self.images = images
         self.active_limit = active_limit
 
-    def submit(self, request: GenerationRequest, key: str) -> Job:
+    def submit(self, request: GenerationRequest | VideoRequest, key: str) -> Job:
         job_id = uuid4()
         now = utc_now()
         fingerprint = hashlib.sha256(request.model_dump_json().encode()).hexdigest()
-        seed = request.seed if request.seed is not None else secrets.randbits(63)
+        video = isinstance(request, VideoRequest)
+        frame = (
+            normalize_image(request.imageBase64)
+            if isinstance(request, VideoRequest) and request.imageBase64 is not None
+            else None
+        )
+        seed = (
+            request.seed
+            if isinstance(request, GenerationRequest) and request.seed is not None
+            else secrets.randbits(63)
+        )
         job, created = self.jobs.reserve(
             Job(
                 id=str(job_id),
                 idempotency_key=key,
                 request_hash=fingerprint,
+                kind="video" if video else "image",
                 prompt=request.prompt,
                 seed=seed,
                 status="SUBMITTING",
@@ -73,12 +93,16 @@ class JobService:
         )
         if job is None:
             raise QueueFull()
-        if job.request_hash != fingerprint or job.deleted_at is not None:
+        if (
+            job.request_hash != fingerprint
+            or job.deleted_at is not None
+            or (job.kind == "video") != video
+        ):
             raise DuplicateKey()
         if not created:
             return job
         try:
-            call_id = self.runner.submit(job_id, job.prompt, job.seed)
+            call_id = self.runner.submit(job_id, job.prompt, job.seed, frame)
         except Rejected:
             self.jobs.acknowledge(
                 job.id, {"status": "FAILED", "error": "Modal rejected submission."}
@@ -151,14 +175,27 @@ class JobService:
 
     def complete(self, job: Job, data: Mapping[str, object]) -> None:
         try:
-            record = Completion.model_validate(data)
+            record: MediaCompletion
+            if job.kind == "video":
+                record = MediaCompletion.model_validate(data)
+                expected_key = video_key(UUID(job.id))
+                matches = record.model == VIDEO_MODEL_ID
+            else:
+                image = Completion.model_validate(data)
+                record = image
+                expected_key = image_key(UUID(job.id))
+                matches = (image.width, image.height, image.steps, image.true_cfg_scale) == (
+                    WIDTH,
+                    HEIGHT,
+                    STEPS,
+                    CFG,
+                )
         except ValidationError:
             raise Uncertain("Invalid completion metadata.") from None
-        expected_key = image_key(UUID(job.id))
         if (
-            str(record.job_id) != job.id
-            or (record.width, record.height, record.steps, record.true_cfg_scale, record.seed)
-            != (WIDTH, HEIGHT, STEPS, CFG, job.seed)
+            not matches
+            or str(record.job_id) != job.id
+            or record.seed != job.seed
             or data.get("object_key", expected_key) != expected_key
         ):
             raise Uncertain("Completion metadata does not match the job.")

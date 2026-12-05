@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy import JSON, Engine, String, create_engine, event, func, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from apps.api.schemas import JobStatus
+from apps.api.schemas import JobStatus, MediaKind
 
 
 def utc_now() -> str:
@@ -21,6 +21,7 @@ class Job(Base):
 
     id: Mapped[str] = mapped_column(primary_key=True)
     idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
+    kind: Mapped[MediaKind] = mapped_column(String(5), server_default="image")
     request_hash: Mapped[str]
     prompt: Mapped[str]
     seed: Mapped[int]
@@ -85,12 +86,12 @@ class Jobs:
             job = session.get(Job, job_id)
             return job if job is not None and job.deleted_at is None else None
 
-    def history(self, offset: int, limit: int) -> list[Job]:
+    def history(self, offset: int, limit: int, kind: MediaKind = "image") -> list[Job]:
         with Session(self.engine) as session:
             return list(
                 session.scalars(
                     select(Job)
-                    .where(Job.deleted_at.is_(None))
+                    .where(Job.deleted_at.is_(None), Job.kind == kind)
                     .order_by(Job.created_at.desc(), Job.id.desc())
                     .offset(offset)
                     .limit(limit)

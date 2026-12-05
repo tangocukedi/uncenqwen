@@ -1,14 +1,15 @@
 import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowDownToLine, Clock3, ImageIcon, LoaderCircle, MessageSquareText, RotateCcw, Trash2,
+  ArrowDownToLine, Clock3, Film, ImageIcon, LoaderCircle, MessageSquareText, RotateCcw, Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
-  deleteJob, imageUrl, isActive, listJobs, PAGE_SIZE, readJobStatus, submitJob,
-  type Draft, type Job, type Status,
+  deleteJob, mediaUrl, isActive, listJobs, PAGE_SIZE, readJobStatus, submitJob,
+  type Draft, type Job, type Status, type MediaKind, type VideoDraft,
 } from "./api";
 import { submissionTicket, validSeed } from "./submission";
+import { VideoForm } from "./video-form";
 import { Inkling } from "./inkling";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -21,7 +22,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 const samplePrompt = "A blue ceramic mug on a wooden table in soft morning light.";
-const historyKey = ["jobs"] as const;
 const statusNames: Record<Status, string> = {
   SUBMITTING: "Submitting", PENDING: "Pending", UNKNOWN: "Unconfirmed",
   COMPLETED: "Completed", FAILED: "Failed",
@@ -48,12 +48,12 @@ function Elapsed({ job }: { job: Job }) {
   return <span className="elapsed"><Clock3 size={14} />{label} {active ? "elapsed" : "inference"}</span>;
 }
 
-function OutputImage({ job, thumbnail = false }: { job: Job; thumbnail?: boolean }) {
+function OutputMedia({ job, kind, thumbnail = false }: { job: Job; kind: MediaKind; thumbnail?: boolean }) {
   const triedRefresh = useRef(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const link = useQuery({
-    queryKey: ["image", job.id],
-    queryFn: ({ signal }) => imageUrl(job.id, false, signal),
+    queryKey: [kind, job.id],
+    queryFn: ({ signal }) => mediaUrl(job.id, kind, false, signal),
     staleTime: 240_000,
   });
   function refresh() {
@@ -63,33 +63,37 @@ function OutputImage({ job, thumbnail = false }: { job: Job; thumbnail?: boolean
   }
   if (link.isError || loadFailed) {
     return thumbnail
-      ? <ImageIcon aria-label="Image unavailable" />
-      : <div className="preview-message"><ImageIcon /><p>Image preview unavailable.</p>
-        <Button onClick={refresh}>Reload image</Button></div>;
+      ? <ImageIcon aria-label={`${kind} unavailable`} />
+      : <div className="preview-message"><ImageIcon /><p>{kind === "video" ? "Video" : "Image"} preview unavailable.</p>
+        <Button onClick={refresh}>Reload {kind}</Button></div>;
   }
   if (!link.data || link.isFetching) {
-    return <div className="preview-message"><LoaderCircle className="spinner" aria-label="Loading image" /></div>;
+    return <div className="preview-message"><LoaderCircle className="spinner" aria-label={`Loading ${kind}`} /></div>;
   }
+  function handleError() {
+    if (triedRefresh.current) setLoadFailed(true);
+    else refresh();
+  }
+  if (kind === "video") return <video src={link.data} controls={!thumbnail} playsInline
+    muted={thumbnail} preload="metadata" aria-label={job.prompt} onError={handleError} />;
   return <img
     src={link.data}
     alt={thumbnail ? "" : job.prompt}
     loading={thumbnail ? "lazy" : "eager"}
     referrerPolicy="no-referrer"
-    onError={() => {
-      if (triedRefresh.current) setLoadFailed(true);
-      else refresh();
-    }}
+    onError={handleError}
   />;
 }
 
-function Preview({ job, onReuse, onDelete }: {
+function Preview({ job, kind, onReuse, onDelete }: {
+  kind: MediaKind;
   job: Job | undefined;
   onReuse: (job: Job) => void;
   onDelete: (id: string) => Promise<void>;
 }) {
   const download = useMutation({
     mutationFn: async (id: string) => {
-      const url = await imageUrl(id, true);
+      const url = await mediaUrl(id, kind, true);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.referrerPolicy = "no-referrer";
@@ -99,36 +103,39 @@ function Preview({ job, onReuse, onDelete }: {
   const [confirm, setConfirm] = useState(false);
   const remove = useMutation({ mutationFn: onDelete, onSuccess: () => setConfirm(false) });
   return (
-    <section className="preview-panel" aria-labelledby="preview-heading">
+    <section className="preview-panel" aria-labelledby={`${kind}-preview`}>
       <div className="preview-heading">
-        <h2 id="preview-heading">Preview</h2>
+        <h2 id={`${kind}-preview`}>Preview</h2>
         <div aria-live="polite">
-          {job ? <StatusBadge status={job.status} /> : <Badge className="sample-badge">Sample output</Badge>}
+          {job ? <StatusBadge status={job.status} /> : kind === "image" ? <Badge className="sample-badge">Sample output</Badge> : null}
         </div>
       </div>
       <div className="stage">
-        <div className="preview-frame">
-          {!job ? (
+        <div className={kind === "video" ? "video-frame" : "preview-frame"}>
+          {!job && kind === "video" ? (
+            <div className="video-empty"><Film size={38} strokeWidth={1.2} aria-hidden="true" />
+              <p>Your generated video will appear here.</p></div>
+          ) : !job ? (
             <img src="/baseline-sample.png" alt="A blue ceramic mug on a wooden table in soft morning light" />
           ) : job.status === "COMPLETED" ? (
-            <OutputImage key={job.id} job={job} />
+            <OutputMedia key={job.id} job={job} kind={kind} />
           ) : (
             <div className="preview-message" role="status">
               {job.status === "PENDING" || job.status === "SUBMITTING"
                 ? <LoaderCircle className="spinner" size={32} />
                 : <ImageIcon size={30} />}
               <strong>{statusNames[job.status]}</strong>
-              <p>{job.error ?? "Your image will appear here when the job finishes."}</p>
+              <p>{job.error ?? `Your ${kind} will appear here when the job finishes.`}</p>
               {job.status === "UNKNOWN" ? <p>Keep this job open while the API checks its outcome.</p> : null}
             </div>
           )}
         </div>
       </div>
-      <div className="preview-footer">
+      {job || kind === "image" ? <div className="preview-footer">
         <div className="preview-caption">
           <p title={job?.prompt ?? samplePrompt}>{job?.prompt ?? samplePrompt}</p>
           <div className="caption-meta">
-            <span>768 × 1152</span><span>PNG</span>
+            {kind === "image" ? <><span>768 × 1152</span><span>PNG</span></> : <><span>24 fps</span><span>MP4</span></>}
             {job ? <><span>Seed {job.seed}</span><Elapsed job={job} /></> : null}
           </div>
         </div>
@@ -142,7 +149,7 @@ function Preview({ job, onReuse, onDelete }: {
             {!isActive(job.status) ? (
               <>
                 <Button variant="ghost" onClick={() => onReuse(job)}>
-                  <RotateCcw size={15} />{job.status === "FAILED" ? "Retry settings" : "Reuse settings"}
+                  <RotateCcw size={15} />{kind === "video" ? "Reuse prompt" : job.status === "FAILED" ? "Retry settings" : "Reuse settings"}
                 </Button>
                 <AlertDialog open={confirm} onOpenChange={(open) => {
                   if (!remove.isPending) {
@@ -159,7 +166,7 @@ function Preview({ job, onReuse, onDelete }: {
                     <AlertDialogTitle>Delete job?</AlertDialogTitle>
                     <AlertDialogDescription>
                       {job.status === "COMPLETED"
-                        ? "This permanently deletes the stored image and removes the job from history."
+                        ? `This permanently deletes the stored ${kind} and removes the job from history.`
                         : "This removes the job from history."}
                     </AlertDialogDescription>
                     {remove.error ? <p className="field-error" role="alert">{remove.error.message}</p> : null}
@@ -182,13 +189,15 @@ function Preview({ job, onReuse, onDelete }: {
             ) : null}
           </div>
         ) : null}
-      </div>
+      </div> : null}
       {download.error ? <p className="inline-error" role="alert">{download.error.message}</p> : null}
     </section>
   );
 }
 
-function ImageWorkspace({ hidden }: { hidden: boolean }) {
+function GenerationWorkspace({ kind, hidden }: { kind: MediaKind; hidden: boolean }) {
+  const historyKey = ["jobs", kind] as const;
+  const video = kind === "video";
   const [draft, setDraft] = useState<Draft>({ prompt: "", seed: "" });
   const [selection, select] = useState<string | null>(null);
   const [gallery, setGallery] = useState(false);
@@ -197,11 +206,12 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
   const history = useInfiniteQuery({
     queryKey: historyKey,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => listJobs(pageParam, signal),
+    enabled: !hidden,
+    queryFn: ({ pageParam, signal }) => listJobs(pageParam, kind, signal),
     getNextPageParam: (lastPage, _, offset) => lastPage.length === PAGE_SIZE ? offset + PAGE_SIZE : undefined,
   });
   const submitted = useMutation({
-    mutationFn: async (input: Draft) => {
+    mutationFn: async (input: Draft | VideoDraft) => {
       const ticket = await submissionTicket(input);
       const result = await submitJob(input, ticket.id);
       ticket.acknowledge();
@@ -248,14 +258,16 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
 
   async function remove(id: string) {
     await deleteJob(id);
-    queryClient.removeQueries({ queryKey: ["image", id] });
+    queryClient.removeQueries({ queryKey: [kind, id] });
     await queryClient.invalidateQueries({ queryKey: historyKey });
   }
 
   return (
-      <div id="create-workspace" hidden={hidden}>
+      <div id={video ? "video-workspace" : "create-workspace"} hidden={hidden}>
         <div className="workspace">
-          <form className="control-panel" onSubmit={generate}>
+          {video ? <VideoForm promptRef={promptRef} prompt={draft.prompt} setPrompt={(prompt) => setDraft({ ...draft, prompt })}
+            submit={(input) => submitted.mutate(input)} pending={submitted.isPending} error={submitted.error?.message} />
+            : <form className="control-panel" onSubmit={generate}>
             <h2 className="control-heading">Create an image</h2>
             <div className="prompt-field">
               <Label htmlFor="prompt">Prompt</Label>
@@ -292,12 +304,12 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
               </Button>
               {submitted.error ? <p className="field-error" role="alert">{submitted.error.message}</p> : null}
             </div>
-          </form>
-          <Preview key={selectedJob?.id ?? "sample"} job={selectedJob} onReuse={reuse} onDelete={remove} />
+          </form>}
+          {!hidden ? <Preview kind={kind} key={selectedJob?.id ?? "sample"} job={selectedJob} onReuse={reuse} onDelete={remove} /> : null}
         </div>
-        <section className="library" aria-labelledby="library-heading">
+        <section className="library" aria-labelledby={`${kind}-history`}>
           <div className="library-heading">
-            <h2 id="library-heading">Job history</h2>
+            <h2 id={`${kind}-history`}>{video ? "Video history" : "Job history"}</h2>
             <div className="view-toggle" aria-label="History view" role="group">
               <Button variant="ghost" aria-pressed={!gallery} onClick={() => setGallery(false)}>All jobs</Button>
               <Button variant="ghost" aria-pressed={gallery} onClick={() => setGallery(true)}>Gallery</Button>
@@ -309,15 +321,15 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
           </div> : null}
           {polled.some((query) => query.isError) ? <p className="library-message" role="status">A job status could not be refreshed. The studio will retry.</p> : null}
           {!history.isPending && !history.isError && visibleJobs.length === 0
-            ? <p className="library-message">{gallery ? "No completed images on the loaded pages." : "Your generated images and pending jobs will appear here."}</p> : null}
+            ? <p className="library-message">{gallery ? `No completed ${kind}s on the loaded pages.` : `Your generated ${kind}s and pending jobs will appear here.`}</p> : null}
           <ul className={gallery ? "gallery-grid" : "job-list"}>
             {visibleJobs.map((job) => (
               <li key={job.id}>
                 <button className="job-row" aria-pressed={selectedJob?.id === job.id} onClick={() => {
                   select(job.id);
-                  document.getElementById("preview-heading")?.scrollIntoView?.({ block: "nearest" });
+                  document.getElementById(`${kind}-preview`)?.scrollIntoView?.({ block: "nearest" });
                 }}>
-                  {gallery ? <div className="thumbnail"><OutputImage job={job} thumbnail /></div> : null}
+                  {gallery ? <div className={video ? "video-thumbnail" : "thumbnail"}><OutputMedia job={job} kind={kind} thumbnail /></div> : null}
                   <span className="job-description">
                     <strong>{job.prompt}</strong><span>{dateFormat.format(new Date(job.createdAt))}</span>
                   </span>
@@ -334,7 +346,7 @@ function ImageWorkspace({ hidden }: { hidden: boolean }) {
 }
 
 export function App() {
-  const [workspace, setWorkspace] = useState<"create" | "analyze">("create");
+  const [workspace, setWorkspace] = useState<"video" | "create" | "analyze">("video");
   const creating = workspace === "create";
   return (
     <main className="shell">
@@ -343,15 +355,18 @@ export function App() {
       </header>
       <div className="workspace-toolbar">
         <nav className="workspace-nav" aria-label="Workspace">
+          <Button variant="ghost" aria-controls="video-workspace" aria-pressed={workspace === "video"}
+            onClick={() => setWorkspace("video")}><Film aria-hidden="true" size={16} />Video</Button>
           <Button variant="ghost" aria-controls="create-workspace" aria-pressed={creating}
-            onClick={() => setWorkspace("create")}><ImageIcon aria-hidden="true" size={16} />Create</Button>
-          <Button variant="ghost" aria-controls="analyze-workspace" aria-pressed={!creating}
+            onClick={() => setWorkspace("create")}><ImageIcon aria-hidden="true" size={16} />Image</Button>
+          <Button variant="ghost" aria-controls="analyze-workspace" aria-pressed={workspace === "analyze"}
             onClick={() => setWorkspace("analyze")}><MessageSquareText aria-hidden="true" size={16} />Analyze</Button>
         </nav>
-        <p className="active-model" aria-live="polite"><span>Model</span> {creating ? "Qwen Image 2.1" : "Inkling 2 Mini"}</p>
+        <p className="active-model" aria-live="polite"><span>Model</span> {workspace === "video" ? "MiniMax H3" : creating ? "Qwen Image 2.1" : "Inkling 2 Mini"}</p>
       </div>
-      <ImageWorkspace hidden={!creating} />
-      <Inkling hidden={creating} />
+      <GenerationWorkspace kind="video" hidden={workspace !== "video"} />
+      <GenerationWorkspace kind="image" hidden={!creating} />
+      <Inkling hidden={workspace !== "analyze"} />
     </main>
   );
 }

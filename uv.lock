@@ -149,6 +149,16 @@ wheels = [
 ]
 
 [[package]]
+name = "av"
+version = "16.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/c3/fd72a0315bc6c943ced1105aaac6e0ec1be57c70d8a616bd05acaa21ffee/av-16.0.1.tar.gz", hash = "sha256:dd2ce779fa0b5f5889a6d9e00fbbbc39f58e247e52d31044272648fe16ff1dbf", size = 3904030, upload-time = "2025-10-13T12:28:51.082Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b2/7a/1305243ab47f724fdd99ddef7309a594e669af7f0e655e11bdd2c325dfae/av-16.0.1-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:daecc2072b82b6a942acbdaa9a2e00c05234c61fef976b22713983c020b07992", size = 40549383, upload-time = "2025-10-13T12:26:00.897Z" },
+    { url = "https://files.pythonhosted.org/packages/20/bb/ced42a4588ba168bf0ef1e9d016982e3ba09fde6992f1dda586fd20dcf71/av-16.0.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:4bc064e48a8de6c087b97dd27cf4ef8c13073f0793108fbce3ecd721201b2502", size = 41532235, upload-time = "2025-10-13T12:26:12.488Z" },
+]
+
+[[package]]
 name = "boto3"
 version = "1.40.76"
 source = { registry = "https://pypi.org/simple" }
@@ -1033,6 +1043,16 @@ gpu = [
     { name = "torchvision", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "transformers", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
 ]
+video = [
+    { name = "accelerate", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "av", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "diffusers", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "gguf", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "huggingface-hub", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "torchvision", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "transformers", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1062,6 +1082,16 @@ dev = [
 download = [{ name = "huggingface-hub", marker = "sys_platform == 'linux'", specifier = "==2.5.0" }]
 gpu = [
     { name = "accelerate", marker = "sys_platform == 'linux'", specifier = "==1.16.0" },
+    { name = "diffusers", marker = "sys_platform == 'linux'", specifier = "==0.43.0" },
+    { name = "gguf", marker = "sys_platform == 'linux'", specifier = "==0.19.0" },
+    { name = "huggingface-hub", marker = "sys_platform == 'linux'", specifier = "==2.5.0" },
+    { name = "torch", marker = "sys_platform == 'linux'", specifier = "==2.9.1" },
+    { name = "torchvision", marker = "sys_platform == 'linux'", specifier = "==0.24.1" },
+    { name = "transformers", marker = "sys_platform == 'linux'", specifier = "==5.24.1" },
+]
+video = [
+    { name = "accelerate", marker = "sys_platform == 'linux'", specifier = "==1.16.0" },
+    { name = "av", marker = "sys_platform == 'linux'", specifier = "==16.0.1" },
     { name = "diffusers", marker = "sys_platform == 'linux'", specifier = "==0.43.0" },
     { name = "gguf", marker = "sys_platform == 'linux'", specifier = "==0.19.0" },
     { name = "huggingface-hub", marker = "sys_platform == 'linux'", specifier = "==2.5.0" },

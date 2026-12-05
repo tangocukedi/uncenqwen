@@ -1,8 +1,9 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 @MainActor
-final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDownloadDelegate {
+final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDownloadDelegate, WKUIDelegate {
     private let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1180, height: 850),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -93,6 +94,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
                 guard let url = URL(string: "http://127.0.0.1:\(port)/") else { return }
                 self.port = port
                 self.webView.navigationDelegate = self
+                self.webView.uiDelegate = self
                 self.window.contentView = self.webView
                 self.webView.load(URLRequest(url: url))
             }
@@ -147,6 +149,14 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
         NSApp.mainMenu = bar
     }
 
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.jpeg, .png, .webP]
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         let url = action.request.url
         if url?.scheme == "http", url?.host == "127.0.0.1", url?.port == port {
@@ -191,7 +201,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let alert = NSAlert()
         alert.messageText = "Download failed"
-        alert.informativeText = "Try downloading the image again."
+        alert.informativeText = "Try downloading the file again."
         alert.beginSheetModal(for: window)
     }
 }

@@ -23,7 +23,7 @@ const job: Job = {
 const link = "https://example.r2.cloudflarestorage.com/bucket/image.png?X-Amz-Signature=fixture";
 
 function mount(mock: (path: string, init?: RequestInit) => Response) {
-  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => mock(path, init));
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => path === "/api/videos/config" ? Response.json({ enabled: true }) : mock(path, init));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("crypto", webcrypto);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -39,6 +39,36 @@ afterEach(() => {
 });
 
 describe("generation studio", () => {
+  it.each([false, true])("opens in Video and generates a playable MP4 (starting frame: %s)", async (withFrame) => {
+    let queued = false;
+    const pending = { ...job, status: "PENDING", objectKey: null };
+    const fetchMock = mount((path, init) => {
+      if (path.startsWith("/api/jobs?")) return Response.json(queued ? [pending] : []);
+      if (path === "/api/videos" && init?.method === "POST") {
+        queued = true;
+        return Response.json(pending, { status: 202 });
+      }
+      if (path.endsWith("/video-url")) return Response.json({ videoUrl: link });
+      if (path === "/api/jobs/a-test-job") return Response.json({ ...job, objectKey: "videos/a-test-job.mp4" });
+      return new Response(null, { status: 404 });
+    });
+    expect(screen.getByRole("button", { name: "Video" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("heading", { name: "Create an image" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Scene description"), { target: { value: job.prompt } });
+    if (withFrame) fireEvent.change(screen.getByLabelText(/Starting frame/), {
+      target: { files: [new File(["fixture"], "frame.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate video" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Generate video" }));
+    const player = await screen.findByLabelText(job.prompt);
+    expect(player.tagName).toBe("VIDEO");
+    expect(player.getAttribute("src")).toBe(link);
+    expect(player.hasAttribute("controls")).toBe(true);
+    const post = fetchMock.mock.calls.find(([path]) => path === "/api/videos")?.[1];
+    expect(JSON.parse(String(post?.body))).toEqual({ prompt: job.prompt, imageBase64: withFrame ? "Zml4dHVyZQ==" : null });
+    expect(new Headers(post?.headers).get("Idempotency-Key")).toBeTruthy();
+  });
+
   it.each([false, true])("asks Inkling and reports a cutoff when truncated is %s", async (truncated) => {
     const fetchMock = mount((path) => {
       if (path.startsWith("/api/jobs?")) return Response.json([]);
@@ -47,7 +77,7 @@ describe("generation studio", () => {
       return new Response(null, { status: 404 });
     });
     const modes = within(screen.getByRole("navigation", { name: "Workspace" }));
-    expect(screen.getByText(/Qwen Image 2\.1/)).toBeTruthy();
+    expect(screen.getByText(/MiniMax H3/)).toBeTruthy();
     fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
     expect(screen.getByText(/Inkling 2 Mini/)).toBeTruthy();
     const workspace = within(screen.getByRole("main"));
@@ -65,7 +95,7 @@ describe("generation studio", () => {
     expect(JSON.parse(String(request?.body))).toEqual({
       prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==",
     });
-    fireEvent.click(modes.getByRole("button", { name: "Create" }));
+    fireEvent.click(modes.getByRole("button", { name: "Image" }));
     expect(workspace.queryByRole("heading", { name: "Answer" })).toBeNull();
     fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
     expect(workspace.getByText("A blue mug.")).toBeTruthy();
@@ -84,6 +114,7 @@ describe("generation studio", () => {
       if (path.endsWith("/image-url")) return Response.json({ imageUrl: link });
       return new Response(null, { status: 404 });
     });
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: job.prompt } });
     fireEvent.change(screen.getByLabelText("Seed", { exact: false }), { target: { value: job.seed } });
     fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
@@ -106,6 +137,7 @@ describe("generation studio", () => {
       }
       return new Response(null, { status: 404 });
     });
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reuse settings" }));
     expect(screen.getByLabelText("Prompt")).toHaveProperty("value", job.prompt);
     expect(screen.getByLabelText("Seed", { exact: false })).toHaveProperty("value", job.seed);
@@ -133,6 +165,7 @@ describe("generation studio", () => {
       }
       return Response.json({ ...job, status: "UNKNOWN" });
     });
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: job.prompt } });
     fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
     await screen.findByRole("alert");

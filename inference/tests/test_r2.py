@@ -133,3 +133,27 @@ def test_public_object_fails_smoke(
         verify_private_download(r2, JOB, path)
     opener.assert_called_once()
     assert not path.exists()
+
+
+def test_private_video_content_type_key_and_download_name(r2: R2Storage) -> None:
+    data = b"mock-mp4"
+    key = f"videos/{JOB}.mp4"
+    with Stubber(r2.client) as stub:
+        stub.add_response(
+            "put_object",
+            {},
+            {
+                "Bucket": r2.bucket,
+                "Key": key,
+                "ContentType": "video/mp4",
+                "Body": data,
+                "IfNoneMatch": "*",
+                "Metadata": {"sha256": hashlib.sha256(data).hexdigest()},
+            },
+        )
+        assert r2.upload_video(JOB, data, {}) == key
+    parsed = urlsplit(r2.presign(key, download=True))
+    assert parsed.path.endswith("/" + key)
+    params = parse_qs(parsed.query)
+    assert params["response-content-disposition"] == [f'attachment; filename="{JOB}.mp4"']
+    assert params["X-Amz-Expires"] == ["300"]

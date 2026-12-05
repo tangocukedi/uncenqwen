@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import inspect
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from apps.api.attachments import InvalidImage
 from apps.api.cloud import Images, JobRunner, ModalRunner, R2Images
 from apps.api.database import Job, Jobs, database_engine, utc_now
 from apps.api.inkling import (
@@ -21,10 +22,16 @@ from apps.api.inkling import (
     InklingRequest,
     InklingSubmission,
     InklingUnavailable,
-    InvalidImage,
 )
 from apps.api.jobs import TERMINAL, DuplicateKey, JobService, QueueFull, job_view
-from apps.api.schemas import GenerationRequest, ImageLink, JobView
+from apps.api.schemas import (
+    GenerationRequest,
+    ImageLink,
+    JobView,
+    MediaKind,
+    VideoLink,
+    VideoRequest,
+)
 from inference.r2 import URL_TTL_SECONDS
 
 IdempotencyKey = Annotated[
@@ -40,6 +47,9 @@ def create_app(
     *,
     cloud_enabled: bool = False,
     inkling_enabled: bool = False,
+    video_enabled: bool = False,
+    video_runner: JobRunner | None = None,
+    videos: Images | None = None,
     active_limit: int = 4,
 ) -> FastAPI:
     if active_limit <= 0:
@@ -47,13 +57,23 @@ def create_app(
     engine = database_engine(database_url)
     jobs = Jobs(engine)
     service = JobService(jobs, runner, images, active_limit)
+    video_storage = videos if videos is not None else R2Images("video")
+    video_service = JobService(
+        jobs, video_runner or ModalRunner("video"), video_storage, active_limit
+    )
     inkling_jobs = InklingJobs()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             has_job_table = await run_in_threadpool(
-                lambda: inspect(engine).has_table(Job.__tablename__)
+                lambda: (
+                    inspect(engine).has_table(Job.__tablename__)
+                    and any(
+                        col["name"] == "kind"
+                        for col in inspect(engine).get_columns(Job.__tablename__)
+                    )
+                )
             )
             if not has_job_table:
                 raise RuntimeError(
@@ -85,7 +105,14 @@ def create_app(
             raise HTTPException(404, "Job not found.")
         return job
 
-    def require_cloud() -> None:
+    def require_cloud(kind: MediaKind = "image") -> None:
+        if kind == "video":
+            if not video_enabled:
+                raise HTTPException(
+                    503,
+                    "Configure the MiniMax-H3 worker and set QWEN_API_ENABLE_VIDEO=1.",
+                )
+            return
         if not cloud_enabled:
             raise HTTPException(503, "Cloud operations are disabled.")
 
@@ -124,14 +151,17 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return reply
 
-    @app.post("/api/jobs", status_code=202)
-    def submit(
-        payload: GenerationRequest, key: IdempotencyKey, request: Request, response: Response
+    def submit_generation(
+        payload: GenerationRequest | VideoRequest, key: str, request: Request, response: Response
     ) -> JobView:
         check_origin(request)
-        require_cloud()
+        video = isinstance(payload, VideoRequest)
+        require_cloud("video" if video else "image")
+        selected_service = video_service if video else service
         try:
-            job = service.submit(payload, key)
+            job = selected_service.submit(payload, key)
+        except InvalidImage as error:
+            raise HTTPException(422, str(error)) from None
         except DuplicateKey:
             raise HTTPException(409, "The idempotency key is already in use.") from None
         except QueueFull:
@@ -141,51 +171,89 @@ def create_app(
         response.headers["Location"] = f"/api/jobs/{job.id}"
         return job_view(job)
 
+    @app.post("/api/jobs", status_code=202)
+    def submit(
+        payload: GenerationRequest, key: IdempotencyKey, request: Request, response: Response
+    ) -> JobView:
+        return submit_generation(payload, key, request, response)
+
+    @app.get("/api/videos/config")
+    def video_config() -> dict[str, bool]:
+        return {"enabled": video_enabled}
+
+    @app.post("/api/videos", status_code=202)
+    def submit_video(
+        payload: VideoRequest, key: IdempotencyKey, request: Request, response: Response
+    ) -> JobView:
+        return submit_generation(payload, key, request, response)
+
     @app.get("/api/jobs")
     def history(
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         offset: Annotated[int, Query(ge=0)] = 0,
+        kind: MediaKind = "image",
     ) -> list[JobView]:
-        return [job_view(job) for job in jobs.history(offset, limit)]
+        return [job_view(job) for job in jobs.history(offset, limit, kind)]
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: UUID, request: Request, response: Response) -> JobView:
         check_origin(request)
         job = find(job_id)
-        if cloud_enabled:
+        if job.kind == "video" and video_enabled:
+            job = video_service.refresh(job)
+        elif job.kind == "image" and cloud_enabled:
             job = service.refresh(job)
         if job.status not in TERMINAL:
             response.headers["Retry-After"] = "20" if job.status == "UNKNOWN" else "3"
         return job_view(job)
 
+    def signed_url(
+        job_id: UUID, kind: MediaKind, request: Request, response: Response, download: bool
+    ) -> str:
+        check_origin(request)
+        require_cloud(kind)
+        job = find(job_id)
+        if job.kind != kind or job.status != "COMPLETED":
+            raise HTTPException(409, f"The job has no completed {kind}.")
+        storage = video_storage if kind == "video" else images
+        try:
+            url = storage.presign(job_id, download=download)
+        except STORAGE_ERRORS:
+            raise HTTPException(502, f"The {kind} URL could not be signed.") from None
+        response.headers["Cache-Control"] = "no-store"
+        return url
+
     @app.get("/api/jobs/{job_id}/image-url")
     def image_url(
         job_id: UUID, request: Request, response: Response, download: bool = False
     ) -> ImageLink:
-        check_origin(request)
-        require_cloud()
-        job = find(job_id)
-        if job.status != "COMPLETED":
-            raise HTTPException(409, "The job has no completed image.")
-        try:
-            url = images.presign(job_id, download=download)
-        except STORAGE_ERRORS:
-            raise HTTPException(502, "The image URL could not be signed.") from None
-        response.headers["Cache-Control"] = "no-store"
-        return ImageLink(imageUrl=url, expiresInSeconds=URL_TTL_SECONDS)
+        return ImageLink(
+            imageUrl=signed_url(job_id, "image", request, response, download),
+            expiresInSeconds=URL_TTL_SECONDS,
+        )
+
+    @app.get("/api/jobs/{job_id}/video-url")
+    def video_url(
+        job_id: UUID, request: Request, response: Response, download: bool = False
+    ) -> VideoLink:
+        return VideoLink(
+            videoUrl=signed_url(job_id, "video", request, response, download),
+            expiresInSeconds=URL_TTL_SECONDS,
+        )
 
     @app.delete("/api/jobs/{job_id}", status_code=204)
     def delete_job(job_id: UUID, request: Request) -> Response:
         check_origin(request)
-        require_cloud()
         job = find(job_id)
+        require_cloud(job.kind)
         if job.status not in TERMINAL:
             raise HTTPException(409, "Only terminal jobs can be deleted.")
         if job.object_key:
             try:
-                images.delete(job_id)
+                storage = video_storage if job.kind == "video" else images
+                storage.delete(job_id)
             except STORAGE_ERRORS:
-                raise HTTPException(502, "Image deletion could not be confirmed.") from None
+                raise HTTPException(502, "Media deletion could not be confirmed.") from None
         jobs.change(job, {"deleted_at": utc_now()})
         return Response(status_code=204)
 
@@ -197,5 +265,6 @@ app = create_app(
     ModalRunner(),
     R2Images(),
     cloud_enabled=os.getenv("QWEN_API_ENABLE_CLOUD") == "1",
+    video_enabled=os.getenv("QWEN_API_ENABLE_VIDEO") == "1",
     inkling_enabled=os.getenv("QWEN_API_ENABLE_INKLING") == "1",
 )

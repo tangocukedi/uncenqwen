@@ -19,6 +19,12 @@ export interface Draft {
   seed: string;
 }
 
+export type MediaKind = "image" | "video";
+export interface VideoDraft {
+  prompt: string;
+  imageBase64: string | null;
+}
+
 export const PAGE_SIZE = 20;
 export const jobPath = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
 export const isActive = (status: Status) => status !== "COMPLETED" && status !== "FAILED";
@@ -56,8 +62,8 @@ function readJob(value: unknown): Job {
   return job as Job;
 }
 
-export async function listJobs(offset: number, signal?: AbortSignal): Promise<Job[]> {
-  const response = await request(`/api/jobs?limit=${PAGE_SIZE}&offset=${offset}`, { signal });
+export async function listJobs(offset: number, kind: MediaKind, signal?: AbortSignal): Promise<Job[]> {
+  const response = await request(`/api/jobs?limit=${PAGE_SIZE}&offset=${offset}&kind=${kind}`, { signal });
   const data: unknown = await response.json();
   if (!Array.isArray(data)) throw new ApiError("The API returned invalid job history.");
   return data.map(readJob);
@@ -69,35 +75,48 @@ export async function readJobStatus(id: string, signal?: AbortSignal) {
   return { job: readJob(await response.json()), delay: Number.isFinite(delay) && delay > 0 ? delay * 1000 : 3000 };
 }
 
-export async function submitJob(draft: Draft, key: string): Promise<Job> {
-  const response = await request("/api/jobs", {
+export async function videoEnabled(signal: AbortSignal): Promise<boolean> {
+  const response = await request("/api/videos/config", { signal });
+  const config: unknown = await response.json();
+  if (config && typeof config === "object" && "enabled" in config && typeof config.enabled === "boolean") {
+    return config.enabled;
+  }
+  throw new ApiError("The API returned an invalid video configuration.");
+}
+
+export async function submitJob(draft: Draft | VideoDraft, key: string): Promise<Job> {
+  const video = "imageBase64" in draft;
+  const response = await request(video ? "/api/videos" : "/api/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-    body: JSON.stringify({ prompt: draft.prompt, seed: draft.seed || null }),
+    body: JSON.stringify(video ? draft : { prompt: draft.prompt, seed: draft.seed || null }),
   });
   return readJob(await response.json());
 }
 
-export async function imageUrl(id: string, download = false, signal?: AbortSignal): Promise<string> {
-  const response = await request(`${jobPath(id)}/image-url${download ? "?download=true" : ""}`, { signal });
+export async function mediaUrl(id: string, kind: MediaKind, download = false, signal?: AbortSignal): Promise<string> {
+  const response = await request(`${jobPath(id)}/${kind}-url${download ? "?download=true" : ""}`, { signal });
   const data: unknown = await response.json();
-  if (data && typeof data === "object" && "imageUrl" in data && typeof data.imageUrl === "string") {
+  const signed = data && typeof data === "object"
+    ? (kind === "image" && "imageUrl" in data ? data.imageUrl : kind === "video" && "videoUrl" in data ? data.videoUrl : null)
+    : null;
+  if (typeof signed === "string") {
     let url: URL;
     try {
-      url = new URL(data.imageUrl);
+      url = new URL(signed);
     } catch {
-      throw new ApiError("The API returned an invalid image URL.");
+      throw new ApiError("The API returned an invalid media URL.");
     }
     if (url.protocol === "https:" && url.hostname.endsWith(".r2.cloudflarestorage.com")) return url.href;
   }
-  throw new ApiError("The API returned an invalid R2 image URL.");
+  throw new ApiError("The API returned an invalid R2 media URL.");
 }
 
 export async function deleteJob(id: string): Promise<void> {
   await request(jobPath(id), { method: "DELETE" });
 }
 
-function readAttachment(image: File): Promise<string> {
+export function readAttachment(image: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

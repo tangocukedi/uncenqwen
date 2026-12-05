@@ -11,9 +11,13 @@ from pydantic import (
     model_validator,
 )
 
+from apps.api.attachments import ENCODED_IMAGE_LIMIT
 from inference.smoke import CFG, HEIGHT, STEPS, WIDTH
 
 JobStatus = Literal["SUBMITTING", "PENDING", "COMPLETED", "FAILED", "UNKNOWN"]
+
+
+MediaKind = Literal["image", "video"]
 
 
 class GenerationRequest(BaseModel):
@@ -43,21 +47,22 @@ class GenerationRequest(BaseModel):
         return self
 
 
-class Completion(BaseModel):
+class VideoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    imageBase64: (
+        Annotated[str, StringConstraints(min_length=1, max_length=ENCODED_IMAGE_LIMIT)] | None
+    ) = None
+
+
+class MediaCompletion(BaseModel):
     job_id: UUID
     completed_at: datetime
     model: str
     model_revision: str
-    base_revision: str
-    variant: str
-    width: int
-    height: int
     seed: int
-    steps: int
-    true_cfg_scale: float
-    gpu_name: str
     inference_seconds: float = Field(ge=0, allow_inf_nan=False)
-    load_seconds: float = Field(ge=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def check_timestamp(self) -> Self:
@@ -65,6 +70,17 @@ class Completion(BaseModel):
             raise ValueError("Completion timestamp must include a timezone.")
         self.completed_at = self.completed_at.astimezone(UTC)
         return self
+
+
+class Completion(MediaCompletion):
+    base_revision: str
+    variant: str
+    width: int
+    height: int
+    steps: int
+    true_cfg_scale: float
+    gpu_name: str
+    load_seconds: float = Field(ge=0, allow_inf_nan=False)
 
 
 class JobView(BaseModel):
@@ -82,4 +98,9 @@ class JobView(BaseModel):
 
 class ImageLink(BaseModel):
     imageUrl: str
+    expiresInSeconds: int
+
+
+class VideoLink(BaseModel):
+    videoUrl: str
     expiresInSeconds: int

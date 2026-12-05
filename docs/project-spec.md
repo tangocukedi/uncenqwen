@@ -2,7 +2,7 @@
 
 ## 1. Project Overview
 
-Build a private, single-user AI image generation platform using self-hosted Hugging Face models running on Modal's serverless GPU infrastructure.
+Build a private, single-user AI image and video generation platform using self-hosted Hugging Face models running on Modal's serverless GPU infrastructure.
 
 ### Objectives
 
@@ -108,6 +108,10 @@ NVIDIA L4 — 24 GB VRAM.
 The selected model and GPU combination must be validated experimentally. Quantized transformer file size alone does not establish total runtime VRAM requirements.
 
 Evaluate the model's optional Turbo LoRA after establishing a working baseline.
+
+### Video workspace extension
+
+Video is the default Studio section. Use MiniMax-H3 from Hugging Face to generate short MP4 clips from a prompt and an optional starting frame. Keep the image and analysis workspaces available. Isolate the video model cache, GPU configuration and cloud enable flag, and reuse the persistent job lifecycle and private R2 delivery. [MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3)
 
 ## 4. System Architecture
 

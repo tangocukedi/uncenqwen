@@ -7,7 +7,9 @@ import modal
 from botocore.exceptions import BotoCoreError, ClientError
 from modal import exception
 
-from inference.r2 import R2_ENV, R2Storage, image_key
+from apps.api.schemas import MediaKind
+from inference.r2 import R2_ENV, R2Storage, image_key, video_key
+from inference.video_model import APP_NAME as VIDEO_APP
 
 
 class Uncertain(Exception):
@@ -23,7 +25,7 @@ class GenerationFailed(Exception):
 
 
 class JobRunner(Protocol):
-    def submit(self, job_id: UUID, prompt: str, seed: int) -> str: ...
+    def submit(self, job_id: UUID, prompt: str, seed: int, frame: bytes | None = None) -> str: ...
     def poll(self, call_id: str) -> Mapping[str, object] | None: ...
 
 
@@ -34,17 +36,27 @@ class Images(Protocol):
 
 
 class ModalRunner:
-    def submit(self, job_id: UUID, prompt: str, seed: int) -> str:
+    def __init__(self, kind: MediaKind = "image") -> None:
+        self.kind = kind
+
+    def submit(self, job_id: UUID, prompt: str, seed: int, frame: bytes | None = None) -> str:
         secret_name = os.getenv("MODAL_R2_SECRET_NAME")
         if not secret_name:
             raise Rejected("The Modal R2 secret name is missing.")
         app_name = os.getenv("MODAL_APP_NAME", "qwen-image-poc")
         try:
-            worker = modal.Cls.from_name(app_name, "Inference")
+            worker = (
+                modal.Cls.from_name(VIDEO_APP, "VideoInference")
+                if self.kind == "video"
+                else modal.Cls.from_name(app_name, "Inference")
+            )
             secret = modal.Secret.from_name(secret_name, required_keys=list(R2_ENV))
             configured = worker.with_options(secrets=[secret])
-            call: modal.FunctionCall[object] = configured().generate_to_r2.spawn(
-                job_id, prompt, seed
+            method = configured().generate_to_r2
+            call: modal.FunctionCall[object] = (
+                method.spawn(job_id, prompt, seed, frame)
+                if self.kind == "video"
+                else method.spawn(job_id, prompt, seed)
             )
             return call.object_id
         except (exception.AuthError, exception.PermissionDeniedError, exception.NotFoundError):
@@ -72,25 +84,29 @@ class ModalRunner:
 
 
 class R2Images:
+    def __init__(self, kind: MediaKind = "image") -> None:
+        self.key = video_key if kind == "video" else image_key
+        self.content_type = "video/mp4" if kind == "video" else "image/png"
+
     def completion(self, job_id: UUID) -> Mapping[str, object] | None:
         try:
             storage = R2Storage.from_env()
-            object_info = storage.client.head_object(Bucket=storage.bucket, Key=image_key(job_id))
+            object_info = storage.client.head_object(Bucket=storage.bucket, Key=self.key(job_id))
         except ClientError as error:
             if error.response["ResponseMetadata"].get("HTTPStatusCode") == 404:
                 return None
             raise Uncertain("R2 object lookup failed.") from None
         except (BotoCoreError, ValueError):
             raise Uncertain("R2 object lookup could not be confirmed.") from None
-        if object_info.get("ContentType") != "image/png" or not object_info.get("Metadata", {}).get(
-            "sha256"
-        ):
-            raise Uncertain("R2 object has incomplete image metadata.")
+        if object_info.get("ContentType") != self.content_type or not object_info.get(
+            "Metadata", {}
+        ).get("sha256"):
+            raise Uncertain("R2 object has incomplete object metadata.")
         return object_info.get("Metadata")
 
     def presign(self, job_id: UUID, *, download: bool = False) -> str:
-        return R2Storage.from_env().presign_image(job_id, download=download)
+        return R2Storage.from_env().presign(self.key(job_id), download=download)
 
     def delete(self, job_id: UUID) -> None:
         storage = R2Storage.from_env()
-        storage.client.delete_object(Bucket=storage.bucket, Key=image_key(job_id))
+        storage.client.delete_object(Bucket=storage.bucket, Key=self.key(job_id))

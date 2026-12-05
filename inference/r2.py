@@ -24,6 +24,10 @@ def image_key(job_id: UUID) -> str:
     return f"images/{job_id}.png"
 
 
+def video_key(job_id: UUID) -> str:
+    return f"videos/{job_id}.mp4"
+
+
 class R2Storage:
     def __init__(self, client: S3Client, bucket: str, endpoint: str) -> None:
         self.client = client
@@ -60,37 +64,46 @@ class R2Storage:
         return cls(client, bucket, endpoint)
 
     def upload_image(self, job_id: UUID, png: bytes, metadata: Mapping[str, str]) -> str:
+        return self._upload(image_key(job_id), "image/png", png, metadata)
+
+    def upload_video(self, job_id: UUID, mp4: bytes, metadata: Mapping[str, str]) -> str:
+        return self._upload(video_key(job_id), "video/mp4", mp4, metadata)
+
+    def _upload(self, key: str, content_type: str, data: bytes, metadata: Mapping[str, str]) -> str:
         """Create one object per job and reconcile a repeated PUT of identical bytes."""
-        key = image_key(job_id)
-        digest = hashlib.sha256(png).hexdigest()
+        media = content_type.split("/")[0]
+        digest = hashlib.sha256(data).hexdigest()
         try:
             self.client.put_object(
                 Bucket=self.bucket,
                 Key=key,
-                Body=png,
-                ContentType="image/png",
+                Body=data,
+                ContentType=content_type,
                 IfNoneMatch="*",
                 Metadata={**metadata, "sha256": digest},
             )
         except ClientError as error:
             if error.response["ResponseMetadata"].get("HTTPStatusCode") != 412:
-                raise RuntimeError("R2 image upload failed.") from None
+                raise RuntimeError(f"R2 {media} upload failed.") from None
             try:
                 existing = self.client.head_object(Bucket=self.bucket, Key=key)
             except (ClientError, BotoCoreError):
-                raise RuntimeError("R2 could not verify the existing image.") from None
+                raise RuntimeError(f"R2 could not verify the existing {media}.") from None
             if existing.get("Metadata", {}).get("sha256") != digest:
                 raise FileExistsError(
-                    "The R2 job key already contains a different image."
+                    f"The R2 job key already contains a different {media}."
                 ) from None
         except BotoCoreError:
-            raise RuntimeError("R2 image upload could not be confirmed.") from None
+            raise RuntimeError(f"R2 {media} upload could not be confirmed.") from None
         return key
 
     def presign_image(self, job_id: UUID, *, download: bool = False) -> str:
-        params = {"Bucket": self.bucket, "Key": image_key(job_id)}
+        return self.presign(image_key(job_id), download=download)
+
+    def presign(self, key: str, *, download: bool = False) -> str:
+        params = {"Bucket": self.bucket, "Key": key}
         if download:
-            params["ResponseContentDisposition"] = f'attachment; filename="{job_id}.png"'
+            params["ResponseContentDisposition"] = f'attachment; filename="{key.split("/")[-1]}"'
         return self.client.generate_presigned_url(
             "get_object",
             Params=params,
