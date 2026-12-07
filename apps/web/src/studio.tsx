@@ -346,7 +346,7 @@ function GenerationWorkspace({ kind, hidden }: { kind: MediaKind; hidden: boolea
 }
 
 export function App() {
-  const [workspace, setWorkspace] = useState<"video" | "create" | "analyze">("video");
+  const [workspace, setWorkspace] = useState<"chat" | "video" | "create">("chat");
   const creating = workspace === "create";
   return (
     <main className="shell">
@@ -355,18 +355,18 @@ export function App() {
       </header>
       <div className="workspace-toolbar">
         <nav className="workspace-nav" aria-label="Workspace">
-          <Button variant="ghost" aria-controls="video-workspace" aria-pressed={workspace === "video"}
-            onClick={() => setWorkspace("video")}><Film aria-hidden="true" size={16} />Video</Button>
+          <Button variant="ghost" aria-controls="chat-workspace" aria-pressed={workspace === "chat"}
+            onClick={() => setWorkspace("chat")}><MessageSquareText aria-hidden="true" size={16} />Chat</Button>
           <Button variant="ghost" aria-controls="create-workspace" aria-pressed={creating}
             onClick={() => setWorkspace("create")}><ImageIcon aria-hidden="true" size={16} />Image</Button>
-          <Button variant="ghost" aria-controls="analyze-workspace" aria-pressed={workspace === "analyze"}
-            onClick={() => setWorkspace("analyze")}><MessageSquareText aria-hidden="true" size={16} />Analyze</Button>
+          <Button variant="ghost" aria-controls="video-workspace" aria-pressed={workspace === "video"}
+            onClick={() => setWorkspace("video")}><Film aria-hidden="true" size={16} />Video</Button>
         </nav>
         <p className="active-model" aria-live="polite"><span>Model</span> {workspace === "video" ? "MiniMax H3" : creating ? "Qwen Image 2.1" : "Inkling 2 Mini"}</p>
       </div>
       <GenerationWorkspace kind="video" hidden={workspace !== "video"} />
       <GenerationWorkspace kind="image" hidden={!creating} />
-      <Inkling hidden={workspace !== "analyze"} />
+      <Inkling hidden={workspace !== "chat"} />
     </main>
   );
 }

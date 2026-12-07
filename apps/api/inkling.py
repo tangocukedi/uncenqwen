@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from apps.api.attachments import ENCODED_IMAGE_LIMIT, normalize_image
 from inference.inkling_model import (
     APP_NAME,
+    FRAME_LOOP,
     IMAGE_PREFIX,
     InklingAnswer,
     InklingFailure,
@@ -78,6 +79,7 @@ class InklingJobs:
                 "answer": turn.answer,
             }
             for turn in request.history
+            if FRAME_LOOP not in turn.answer
         ]
         try:
             worker = modal.Cls.from_name(APP_NAME, "Inkling")()
@@ -117,6 +119,10 @@ class InklingJobs:
         if isinstance(result, str) and result.strip():
             return InklingReply(status="COMPLETED", text=result)
         if isinstance(result, dict):
+            if result.get("error") == "no_visible_reply":
+                return InklingReply(
+                    status="FAILED", error="Inkling stopped without producing a visible reply."
+                )
             if result.get("error") == "context_length":
                 return InklingReply(
                     status="FAILED",
@@ -126,11 +132,16 @@ class InklingJobs:
             text = result.get("text")
             truncated = result.get("truncated")
             if isinstance(text, str) and isinstance(truncated, bool):
+                # Older workers could mark a loop of control tokens as a completed answer.
+                if FRAME_LOOP in text:
+                    text = text.partition(FRAME_LOOP)[0].strip()
+                    truncated = True
                 if text.strip():
                     return InklingReply(status="COMPLETED", text=text, truncated=truncated)
                 if truncated:
                     return InklingReply(
                         status="FAILED",
-                        error="Inkling reached its limit before returning an answer.",
+                        error="Inkling ran out of tokens before producing a visible reply. "
+                        "Try a shorter question, or start a new chat to free up context.",
                     )
         return InklingReply(status="FAILED", error="Inkling returned an empty answer.")

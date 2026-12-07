@@ -19,6 +19,11 @@ ALIAS = "inkling-2-mini"
 IMAGE_PREFIX = "data:image/jpeg;base64,"
 
 
+# Two consecutive empty Inkling reasoning frames identify the observed decoding loop.
+EMPTY_FRAME = "<|message_model|><|content_thinking|><|end_message|>"
+FRAME_LOOP = EMPTY_FRAME * 2
+
+
 class InklingAnswer(TypedDict):
     text: str
     truncated: bool
@@ -31,4 +36,4 @@ class InklingTurn(TypedDict):
 
 
 class InklingFailure(TypedDict):
-    error: Literal["context_length"]
+    error: Literal["context_length", "no_visible_reply"]

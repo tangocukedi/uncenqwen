@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("generation studio", () => {
-  it.each([false, true])("opens in Video and generates a playable MP4 (starting frame: %s)", async (withFrame) => {
+  it.each([false, true])("switches to Video and generates a playable MP4 (starting frame: %s)", async (withFrame) => {
     let queued = false;
     const pending = { ...job, status: "PENDING", objectKey: null };
     const fetchMock = mount((path, init) => {
@@ -52,7 +52,7 @@ describe("generation studio", () => {
       if (path === "/api/jobs/a-test-job") return Response.json({ ...job, objectKey: "videos/a-test-job.mp4" });
       return new Response(null, { status: 404 });
     });
-    expect(screen.getByRole("button", { name: "Video" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Video" }));
     expect(screen.queryByRole("heading", { name: "Create an image" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Scene description"), { target: { value: job.prompt } });
     if (withFrame) fireEvent.change(screen.getByLabelText(/Starting frame/), {
@@ -77,8 +77,8 @@ describe("generation studio", () => {
       return new Response(null, { status: 404 });
     });
     const modes = within(screen.getByRole("navigation", { name: "Workspace" }));
-    expect(screen.getByText(/MiniMax H3/)).toBeTruthy();
-    fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
+    expect(modes.getAllByRole("button").map((button) => button.textContent)).toEqual(["Chat", "Image", "Video"]);
+    expect(modes.getByRole("button", { name: "Chat" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText(/Inkling 2 Mini/)).toBeTruthy();
     const workspace = within(screen.getByRole("main"));
     fireEvent.change(workspace.getByRole("textbox", { name: "Question" }), {
@@ -97,7 +97,7 @@ describe("generation studio", () => {
     });
     fireEvent.click(modes.getByRole("button", { name: "Image" }));
     expect(workspace.queryByRole("heading", { name: "Conversation" })).toBeNull();
-    fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
+    fireEvent.click(modes.getByRole("button", { name: "Chat" }));
     expect(workspace.getByText("A blue mug.")).toBeTruthy();
   });
 
@@ -109,7 +109,6 @@ describe("generation studio", () => {
       if (path === "/api/inkling/2") return Response.json({ status: "FAILED", error: "Too long" });
       return Response.json({ status: "COMPLETED", text: `Reply ${count}`, truncated: false });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
     const question = () => screen.getByRole("textbox", { name: "Question" });
     const send = () => fireEvent.click(screen.getByRole("button", { name: "Send question" }));
     const change = (value: string) => fireEvent.change(question(), { target: { value } });

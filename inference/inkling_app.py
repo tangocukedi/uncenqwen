@@ -13,6 +13,7 @@ from inference.inkling_model import (
     ALIAS,
     APP_NAME,
     BUNDLE,
+    FRAME_LOOP,
     IMAGE_PREFIX,
     MOUNT,
     PROJECTOR,
@@ -68,14 +69,16 @@ def chat_payload(
         {
             "model": ALIAS,
             "messages": messages,
-            "reasoning_effort": "none",
+            "reasoning_effort": "low",
+            "reasoning_budget_tokens": 256,
+            "stop": [FRAME_LOOP],
             "max_tokens": MAX_OUTPUT_TOKENS,
             "stream": False,
         }
     )
 
 
-def parse_answer(raw: bytes) -> InklingAnswer:
+def parse_answer(raw: bytes) -> InklingAnswer | InklingFailure:
     try:
         if len(raw) > 1024 * 1024:
             raise ValueError("Oversized response.")
@@ -84,13 +87,16 @@ def parse_answer(raw: bytes) -> InklingAnswer:
         if reason not in ("stop", "length"):
             raise ValueError("Unexpected finish reason.")
         text = choice["message"].get("content")
-        if text is None and reason == "length":
+        if text is None:
             text = ""
-        if not isinstance(text, str) or (not text.strip() and reason == "stop"):
+        if not isinstance(text, str):
             raise ValueError("Missing answer text.")
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         raise RuntimeError("The Inkling runtime returned no answer.") from None
-    return {"text": text.strip(), "truncated": reason == "length"}
+    visible, loop, _ = text.partition(FRAME_LOOP)
+    if not visible.strip():
+        return {"error": "no_visible_reply"}
+    return {"text": visible.strip(), "truncated": reason == "length" or bool(loop)}
 
 
 def read_completion(response: http.client.HTTPResponse) -> InklingAnswer | InklingFailure:

@@ -1,6 +1,6 @@
 # Studio
 
-Studio opens in **Video** for text-to-video and image-to-video generation with MiniMax-H3. **Image** creates PNGs with Qwen, and **Analyze** accepts questions with optional images. The Qwen worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
+Studio opens in **Chat** for conversations with Inkling and optional image attachments. **Video** generates clips with MiniMax-H3, and **Image** creates PNGs with Qwen. The Qwen worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
 
 ## Local setup
 
@@ -73,7 +73,7 @@ bash apps/macos/build.sh
 open artifacts/macos/Studio.app
 ```
 
-After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables **Image** and **Analyze**. Video generation reads its own enable flag from the local environment. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
+After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables **Image** and **Chat**. Video generation reads its own enable flag from the local environment. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
 
 The build is for this Mac and uses your local checkout, Python environment, and `.env.r2`. It opens the same SQLite database as the browser workflow. Run the build command again after pulling frontend changes or moving the checkout. Model inference still runs on Modal.
 
@@ -83,7 +83,7 @@ Open two terminals and start both from the repository root.
 
 ### Terminal 1 · Backend
 
-From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with the image and analysis workers enabled. **Image** uses Qwen Image 2.1 and **Analyze** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
+From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with the image and analysis workers enabled. **Image** uses Qwen Image 2.1 and **Chat** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
 
 ```sh
 uv sync --locked --python 3.12
@@ -147,9 +147,9 @@ H3_GPU_TYPE=A100-80GB uv run --locked modal deploy -m inference.video_app
 
 Set `QWEN_API_ENABLE_VIDEO=1` in the local API environment (or in `.env.r2` for Studio.app), configure the existing R2 credentials and `MODAL_R2_SECRET_NAME`, then restart the API or Studio.app. The browser setup also needs `alembic upgrade head` against its configured SQLite database. Each generation uses billable GPU time. To change the model revision, set the same full `H3_MODEL_REVISION` commit hash for both the cache command and deployment.
 
-## Analyze with Inkling on Modal
+## Chat with Inkling on Modal
 
-Use **Analyze** for a conversation with Inkling. Each question can include one image. Follow-ups include earlier questions, images, and answers from the open chat. **New chat** or a page reload clears the conversation. Questions can exceed 4,000 characters. The full exchange must fit the worker’s 8,192-token context window and the local API’s 6 MiB request limit.
+Use **Chat** for a conversation with Inkling. Each question can include one image. Follow-ups include earlier questions, images, and answers from the open chat. **New chat** or a page reload clears the conversation. Questions can exceed 4,000 characters. The full exchange must fit the worker’s 8,192-token context window and the local API’s 6 MiB request limit.
 
 The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp and defaults to L4 on deployment. Set `INKLING_GPU_TYPE=A10` in the deploy command to override it. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
 
@@ -164,4 +164,4 @@ uv run --locked modal run -m inference.inkling_cache::download
 uv run --locked modal deploy -m inference.inkling_app
 ```
 
-In **Analyze**, enter a question and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Click **Send question**. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)
+In **Chat**, enter a question and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Click **Send question**. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)

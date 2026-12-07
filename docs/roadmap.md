@@ -47,7 +47,7 @@ In the live smoke test, the localhost API accepted a job with HTTP 202 in 0.51 s
 
 **Status:** Complete on 2026-11-29. The local integration checks and the approved live browser test passed.
 
-The React studio provides generation, asynchronous status, paginated history, a gallery, signed preview and download, and confirmed deletion. Failed jobs can refill the form for an intentional resubmission. The UI uses the fixed Qwen baseline and retains a submission key if the API response is lost. The API returns prompts and full-precision seeds for reuse. Create and Analyze share one workspace toolbar that names the active model. Switching modes preserves the draft and result for each task.
+The React studio provides generation, asynchronous status, paginated history, a gallery, signed preview and download, and confirmed deletion. Failed jobs can refill the form for an intentional resubmission. The UI uses the fixed Qwen baseline and retains a submission key if the API response is lost. The API returns prompts and full-precision seeds for reuse. Chat, Image and Video share one workspace toolbar that names the active model. Switching modes preserves the draft and result for each task.
 
 The mocked UI tests cover submission and polling, reuse and confirmed deletion, and retrying a lost response with the same key. The production build was previewed in headless Chromium at desktop and mobile widths with a local mock API.
 
@@ -78,7 +78,7 @@ FastAPI queued the image-to-text job in 0.74 seconds and polled it to completion
 
 Version 2 raises the generation ceiling from 512 to 2,048 tokens and reports partial answers when llama.cpp reaches a length limit. The approved redeploy reused the cached CUDA build and model weights. Modal confirmed the L4 configuration and listed zero running containers after rollout. L4 costs about 27% less per GPU second than A10. Live L4 inference, latency, and per-request cost remain unverified. [Modal pricing](https://modal.com/pricing)
 
-Analyze now supports multi-turn text and image questions and accepts prompts beyond 4,000 characters. Local regression tests cover ordered history, image follow-ups, long input, model context overflow, failed turns, and starting a new chat. Modal confirmed deployment of the updated Inkling worker on 2026-12-07. Live multi-turn inference remains unverified.
+Chat opens first and supports multi-turn text and image questions and accepts prompts beyond 4,000 characters. Local regression tests cover ordered history, image follow-ups, long input, model context overflow, failed turns, and starting a new chat. Modal confirmed deployment of the updated Inkling worker on 2026-12-07. A zero-token reasoning budget passed an initial smoke test but a subsequent reply repeated empty reasoning frames. The revised worker allows 256 reasoning tokens and stops on consecutive empty frames. Regression tests cover the reported loop, and one live GPU test returned the expected one-word answer to a synthetic follow-up without truncation.
 
 ## A10 benchmark · 2026-11-29
 
@@ -90,6 +90,6 @@ The A10's measured inference time was about 20% lower than the L4 browser run's 
 
 ## Video workspace · 2026-12-04
 
-The default workspace supports MiniMax-H3 text-to-video and first-frame-to-video generation. Local tests cover both input paths, duplicate submission, validation, restart recovery, video history, signed links, playback wiring, and deletion. The production frontend and native launcher use the same API. The approved CPU run cached 62 files and the private A100 80 GB deployment completed one image-to-video job. The job took 870.52 seconds for inference and 948.01 seconds from SQLite reservation to recorded completion. The downloaded 768 × 1152 MP4 contains 124 H.264 frames at 24 fps and stereo AAC audio. Modal subsequently reported zero active tasks. The text-only path has local test coverage.
+The Video workspace supports MiniMax-H3 text-to-video and first-frame-to-video generation. Local tests cover both input paths, duplicate submission, validation, restart recovery, video history, signed links, playback wiring, and deletion. The production frontend and native launcher use the same API. The approved CPU run cached 62 files and the private A100 80 GB deployment completed one image-to-video job. The job took 870.52 seconds for inference and 948.01 seconds from SQLite reservation to recorded completion. The downloaded 768 × 1152 MP4 contains 124 H.264 frames at 24 fps and stereo AAC audio. Modal subsequently reported zero active tasks. The text-only path has local test coverage.
 
 The local MP4 remained readable during follow-up verification. A subsequent Studio playback check found that R2 returned `NoSuchKey` for this completed job despite the local history entry. The cause of the missing object is unverified.

@@ -90,7 +90,11 @@ def test_worker_rejects_remote_image_urls() -> None:
 
 @pytest.mark.parametrize("reason", ["stop", "length"])
 def test_worker_preserves_length_finish_reason(reason: str) -> None:
-    assert json.loads(chat_payload("Describe it", None))["max_tokens"] == 2048
+    request = json.loads(chat_payload("Describe it", None))
+    assert request["max_tokens"] == 2048
+    assert request["reasoning_effort"] == "low"
+    assert 0 < request["reasoning_budget_tokens"] < request["max_tokens"]
+    assert request["stop"] == ["<|message_model|><|content_thinking|><|end_message|>" * 2]
     payload = {"choices": [{"finish_reason": reason, "message": {"content": "A blue mug"}}]}
     assert parse_answer(json.dumps(payload).encode()) == {
         "text": "A blue mug",
@@ -106,7 +110,18 @@ def test_length_limited_result_reaches_status_endpoint(
     call = MagicMock()
     call.return_value.get.side_effect = [
         {"text": "A blue mug", "truncated": True},
-        {"text": "", "truncated": True},
+        parse_answer(
+            json.dumps(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "length",
+                            "message": {"reasoning_content": "internal", "content": None},
+                        }
+                    ]
+                }
+            ).encode()
+        ),
     ]
     monkeypatch.setattr("apps.api.inkling.modal.Cls.from_name", lookup)
     monkeypatch.setattr("apps.api.inkling.modal.FunctionCall.from_id", call)
@@ -117,7 +132,8 @@ def test_length_limited_result_reaches_status_endpoint(
     assert answer == {"status": "COMPLETED", "text": "A blue mug", "error": None, "truncated": True}
     empty = api.get(f"/api/inkling/{ticket}").json()
     assert empty["status"] == "FAILED"
-    assert empty["error"] == "Inkling reached its limit before returning an answer."
+    assert "without producing a visible reply" in empty["error"]
+    assert empty["text"] is None
 
 
 def test_long_prompt_and_multimodal_history_reach_worker_in_order(
@@ -168,3 +184,10 @@ def test_context_overflow_reaches_status_endpoint(
     reply = api.get(f"/api/inkling/{ticket}").json()
     assert reply["status"] == "FAILED"
     assert "8,192-token context window" in reply["error"]
+
+
+@pytest.mark.parametrize("reason", ["stop", "length"])
+def test_empty_reasoning_loop_is_not_an_answer(reason: str) -> None:
+    loop = "<|message_model|><|content_thinking|><|end_message|>" * 682
+    payload = {"choices": [{"finish_reason": reason, "message": {"content": loop}}]}
+    assert parse_answer(json.dumps(payload).encode()) == {"error": "no_visible_reply"}
