@@ -136,7 +136,7 @@ The validated baseline uses 768 × 1152, 35 steps, true CFG 5.0, and a single-sp
 
 Open **Video**, enter a scene description, and optionally attach a starting frame (JPEG, PNG, or WebP up to 4 MiB). **Generate video** queues a 124-frame clip at 24 fps with stereo audio. Completed MP4s appear in Video history with playback and download controls. [MiniMax-H3 model card and license](https://huggingface.co/MiniMaxAI/MiniMax-H3)
 
-The first deployment requires approval for the model download, persistent Modal storage, and worker deployment. The BF16 transformer and text encoder alone total about 124 GB. The configured worker requests one A100 80 GB with 192 GiB of host RAM for CPU offloading. Live memory use, generation time, and cost still need a smoke test. [Diffusers MiniMax-H3 memory guidance](https://github.com/huggingface/diffusers/blob/v0.43.0/docs/source/en/api/pipelines/minimax_h3.md#memory)
+The first deployment requires approval for the model download, persistent Modal storage, and worker deployment. The BF16 transformer and text encoder alone total about 124 GB. The configured worker requests one A100 80 GB with 192 GiB of host RAM for CPU offloading. The first A100 smoke run measured 14 minutes 31 seconds of inference for a 5.2-second clip. Peak memory usage and the invoiced cost remain unverified. [Diffusers MiniMax-H3 memory guidance](https://github.com/huggingface/diffusers/blob/v0.43.0/docs/source/en/api/pipelines/minimax_h3.md#memory)
 
 After approval, run these commands from the repository root. The first command caches the pinned components on CPU. The second deploys the private worker with zero minimum containers.
 
