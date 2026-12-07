@@ -78,6 +78,8 @@ FastAPI queued the image-to-text job in 0.74 seconds and polled it to completion
 
 Version 2 raises the generation ceiling from 512 to 2,048 tokens and reports partial answers when llama.cpp reaches a length limit. The approved redeploy reused the cached CUDA build and model weights. Modal confirmed the L4 configuration and listed zero running containers after rollout. L4 costs about 27% less per GPU second than A10. Live L4 inference, latency, and per-request cost remain unverified. [Modal pricing](https://modal.com/pricing)
 
+Analyze now supports multi-turn text and image questions and accepts prompts beyond 4,000 characters. Local regression tests cover ordered history, image follow-ups, long input, model context overflow, failed turns, and starting a new chat. Modal confirmed deployment of the updated Inkling worker on 2026-12-07. Live multi-turn inference remains unverified.
+
 ## A10 benchmark · 2026-11-29
 
 Following the benchmark, the project adopted A10 as the default image GPU. The redeploy reused the existing model cache and scaled to zero.

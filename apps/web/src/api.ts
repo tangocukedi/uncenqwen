@@ -40,6 +40,9 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
     throw new ApiError("Could not reach the local API. Check that it is running and try again.");
   }
   if (!response.ok) {
+    if (response.status === 413 && path === "/api/inkling") {
+      throw new ApiError("This chat exceeds the upload limit. Use a smaller attachment or start a new chat.");
+    }
     const body: unknown = await response.json().catch(() => null);
     const detail = body && typeof body === "object" && "detail" in body ? body.detail : null;
     throw new ApiError(typeof detail === "string" ? detail : `The local API returned HTTP ${response.status}.`);
@@ -129,12 +132,20 @@ export function readAttachment(image: File): Promise<string> {
   });
 }
 
-export async function askInkling(prompt: string, image: File | null): Promise<string> {
-  const imageBase64 = image ? await readAttachment(image) : null;
+export interface InklingQuestion {
+  prompt: string;
+  imageBase64: string | null;
+}
+
+export interface InklingExchange extends InklingQuestion {
+  answer: string;
+}
+
+export async function askInkling(question: InklingQuestion, history: InklingExchange[]): Promise<string> {
   const response = await request("/api/inkling", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, imageBase64 }),
+    body: JSON.stringify({ ...question, history }),
   });
   const submission: unknown = await response.json();
   if (submission && typeof submission === "object" && "id" in submission && typeof submission.id === "string") {

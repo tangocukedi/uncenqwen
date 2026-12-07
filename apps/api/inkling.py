@@ -8,19 +8,39 @@ from typing import Annotated, Literal
 
 import modal
 from modal import exception
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from apps.api.attachments import ENCODED_IMAGE_LIMIT, normalize_image
-from inference.inkling_model import APP_NAME, IMAGE_PREFIX, InklingAnswer
+from inference.inkling_model import (
+    APP_NAME,
+    IMAGE_PREFIX,
+    InklingAnswer,
+    InklingFailure,
+    InklingTurn,
+)
 
 
-class InklingRequest(BaseModel):
+class InklingQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     imageBase64: (
         Annotated[str, StringConstraints(min_length=1, max_length=ENCODED_IMAGE_LIMIT)] | None
     ) = None
+
+
+class InklingExchange(InklingQuestion):
+    answer: Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
+
+
+class InklingRequest(InklingQuestion):
+    history: list[InklingExchange] = Field(default_factory=list)
+
+
+def inline_jpeg(encoded: str | None) -> str | None:
+    if encoded is None:
+        return None
+    return IMAGE_PREFIX + base64.b64encode(normalize_image(encoded)).decode("ascii")
 
 
 class InklingReply(BaseModel):
@@ -50,12 +70,22 @@ class InklingJobs:
         return hmac.digest(self._key, call_id.encode("ascii"), "sha256").hex()
 
     def submit(self, request: InklingRequest) -> InklingSubmission:
-        url = None
-        if request.imageBase64 is not None:
-            url = IMAGE_PREFIX + base64.b64encode(normalize_image(request.imageBase64)).decode()
+        url = inline_jpeg(request.imageBase64)
+        history: list[InklingTurn] = [
+            {
+                "prompt": turn.prompt,
+                "image_url": inline_jpeg(turn.imageBase64),
+                "answer": turn.answer,
+            }
+            for turn in request.history
+        ]
         try:
             worker = modal.Cls.from_name(APP_NAME, "Inkling")()
-            call: modal.FunctionCall[InklingAnswer] = worker.answer.spawn(request.prompt, url)
+            call: modal.FunctionCall[InklingAnswer | InklingFailure]
+            if history:
+                call = worker.answer.spawn(request.prompt, url, history)
+            else:
+                call = worker.answer.spawn(request.prompt, url)
         except (exception.NotFoundError, exception.AuthError, exception.PermissionDeniedError):
             raise InklingUnavailable("The Inkling Modal deployment is unavailable.") from None
         except (exception.Error, TimeoutError):
@@ -87,6 +117,12 @@ class InklingJobs:
         if isinstance(result, str) and result.strip():
             return InklingReply(status="COMPLETED", text=result)
         if isinstance(result, dict):
+            if result.get("error") == "context_length":
+                return InklingReply(
+                    status="FAILED",
+                    error="This conversation exceeds Inkling’s 8,192-token context window. "
+                    "Shorten your question or start a new chat.",
+                )
             text = result.get("text")
             truncated = result.get("truncated")
             if isinstance(text, str) and isinstance(truncated, bool):

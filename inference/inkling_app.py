@@ -19,6 +19,8 @@ from inference.inkling_model import (
     VOLUME_NAME,
     WEIGHTS,
     InklingAnswer,
+    InklingFailure,
+    InklingTurn,
 )
 
 MAX_OUTPUT_TOKENS = 2048
@@ -45,16 +47,27 @@ image = (
 )
 
 
-def chat_payload(prompt: str, image_url: str | None) -> str:
+def user_message(prompt: str, image_url: str | None) -> dict[str, object]:
     content: list[dict[str, object]] = [{"type": "text", "text": prompt}]
     if image_url is not None:
         if not image_url.startswith(IMAGE_PREFIX) or len(image_url) > 6 * 1024 * 1024:
             raise ValueError("Inkling expects a bounded inline JPEG.")
         content.append({"type": "image_url", "image_url": {"url": image_url}})
+    return {"role": "user", "content": content}
+
+
+def chat_payload(
+    prompt: str, image_url: str | None, history: list[InklingTurn] | None = None
+) -> str:
+    messages: list[dict[str, object]] = []
+    for turn in history or ():
+        messages.append(user_message(turn["prompt"], turn["image_url"]))
+        messages.append({"role": "assistant", "content": turn["answer"]})
+    messages.append(user_message(prompt, image_url))
     return json.dumps(
         {
             "model": ALIAS,
-            "messages": [{"role": "user", "content": content}],
+            "messages": messages,
             "reasoning_effort": "none",
             "max_tokens": MAX_OUTPUT_TOKENS,
             "stream": False,
@@ -78,6 +91,19 @@ def parse_answer(raw: bytes) -> InklingAnswer:
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         raise RuntimeError("The Inkling runtime returned no answer.") from None
     return {"text": text.strip(), "truncated": reason == "length"}
+
+
+def read_completion(response: http.client.HTTPResponse) -> InklingAnswer | InklingFailure:
+    if response.status == 200:
+        return parse_answer(response.read(1024 * 1024 + 1))
+    if response.status == 400:
+        try:
+            error = json.loads(response.read(8192))["error"]["type"]
+        except (ValueError, KeyError, TypeError):
+            error = None
+        if error == "exceed_context_size_error":
+            return {"error": "context_length"}
+    raise RuntimeError("The Inkling runtime rejected the request.")
 
 
 @app.cls(
@@ -156,14 +182,13 @@ class Inkling:
                 server.wait()
 
     @modal.method()
-    def answer(self, prompt: str, image_url: str | None) -> InklingAnswer:
-        body = chat_payload(prompt, image_url)
+    def answer(
+        self, prompt: str, image_url: str | None, history: list[InklingTurn] | None = None
+    ) -> InklingAnswer | InklingFailure:
+        body = chat_payload(prompt, image_url, history)
         with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=300)) as connection:
             connection.request(
                 "POST", "/v1/chat/completions", body, {"Content-Type": "application/json"}
             )
             with connection.getresponse() as response:
-                if response.status != 200:
-                    raise RuntimeError("The Inkling runtime rejected the request.")
-                raw = response.read(1024 * 1024 + 1)
-        return parse_answer(raw)
+                return read_completion(response)

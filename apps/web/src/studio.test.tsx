@@ -93,12 +93,58 @@ describe("generation studio", () => {
     else expect(notice).toBeNull();
     const request = fetchMock.mock.calls.find(([path]) => path === "/api/inkling")?.[1];
     expect(JSON.parse(String(request?.body))).toEqual({
-      prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==",
+      prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==", history: [],
     });
     fireEvent.click(modes.getByRole("button", { name: "Image" }));
-    expect(workspace.queryByRole("heading", { name: "Answer" })).toBeNull();
+    expect(workspace.queryByRole("heading", { name: "Conversation" })).toBeNull();
     fireEvent.click(modes.getByRole("button", { name: "Analyze" }));
     expect(workspace.getByText("A blue mug.")).toBeTruthy();
+  });
+
+  it("sends long questions and completed exchanges, keeps failed drafts, and starts fresh", async () => {
+    let count = 0;
+    const fetchMock = mount((path) => {
+      if (path.startsWith("/api/jobs?")) return Response.json([]);
+      if (path === "/api/inkling") return Response.json({ id: String(++count) }, { status: 202 });
+      if (path === "/api/inkling/2") return Response.json({ status: "FAILED", error: "Too long" });
+      return Response.json({ status: "COMPLETED", text: `Reply ${count}`, truncated: false });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    const question = () => screen.getByRole("textbox", { name: "Question" });
+    const send = () => fireEvent.click(screen.getByRole("button", { name: "Send question" }));
+    const change = (value: string) => fireEvent.change(question(), { target: { value } });
+    const bodies = () => fetchMock.mock.calls.filter(([path]) => path === "/api/inkling")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    const long = "detail ".repeat(700).trim();
+    expect(question().hasAttribute("maxlength")).toBe(false);
+    change(long);
+    fireEvent.change(screen.getByLabelText("Image Optional"), { target: {
+      files: [new File(["fixture"], "scene.png", { type: "image/png" })],
+    } });
+    send();
+    await screen.findByText("Reply 1");
+    expect(question()).toHaveProperty("value", "");
+    change("Follow up");
+    send();
+    await screen.findByText("Too long");
+    expect(question()).toHaveProperty("value", "Follow up");
+    expect(screen.getByText("Reply 1")).toBeTruthy();
+    change("Try again");
+    send();
+    await screen.findByText("Reply 3");
+    const first = { prompt: long, imageBase64: "Zml4dHVyZQ==", answer: "Reply 1" };
+    expect(bodies()[1]).toEqual({ prompt: "Follow up", imageBase64: null, history: [first] });
+    expect(bodies()[2]).toEqual({ prompt: "Try again", imageBase64: null, history: [first] });
+    change("And then?");
+    send();
+    await screen.findByText("Reply 4");
+    expect(bodies()[3].history).toEqual([first, { prompt: "Try again", imageBase64: null, answer: "Reply 3" }]);
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    expect(screen.queryByText("Reply 1")).toBeNull();
+    change("New topic");
+    send();
+    await screen.findByText("Reply 5");
+    expect(bodies()[4].history).toEqual([]);
   });
 
   it("queues one job and switches from polling to a signed preview", async () => {

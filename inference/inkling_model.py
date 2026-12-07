@@ -1,7 +1,7 @@
 """Pinned assets and identifiers for the private Inkling worker."""
 
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 MODEL_ID = "AtomicChat/Inkling-2-Mini-Uncensored-GGUF"
 REVISION = "08c8d66f208fc48bb0d801cd5374e38fc691cfd3"
@@ -22,3 +22,13 @@ IMAGE_PREFIX = "data:image/jpeg;base64,"
 class InklingAnswer(TypedDict):
     text: str
     truncated: bool
+
+
+class InklingTurn(TypedDict):
+    prompt: str
+    image_url: str | None
+    answer: str
+
+
+class InklingFailure(TypedDict):
+    error: Literal["context_length"]

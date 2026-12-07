@@ -74,6 +74,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible {
 .attachment-label span, .attachment-help { @apply text-xs font-normal text-muted; }
 .attachment-help { @apply mt-2; }
 .inkling-answer { @apply min-h-[405px] flex-1 border-t border-line px-6 py-6 text-sm leading-relaxed text-muted; }
+.inkling-turn { @apply mb-5 border-b border-line pb-5; }
 .inkling-answer-text { @apply max-w-[68ch] whitespace-pre-wrap text-[15px] leading-7 text-ink [overflow-wrap:anywhere]; }
 .field-error, .inline-error { @apply mt-2 text-sm text-amber; }
 .inline-error { @apply px-5 pb-4; }

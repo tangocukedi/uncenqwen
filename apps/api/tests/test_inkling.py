@@ -1,5 +1,6 @@
 import base64
 import binascii
+import http.client
 import json
 from io import BytesIO
 from unittest.mock import MagicMock
@@ -11,7 +12,7 @@ from PIL import Image
 from apps.api.main import create_app
 from apps.api.tests.test_jobs import Runner, Storage
 from apps.api.tests.test_jobs import database as database
-from inference.inkling_app import chat_payload, parse_answer
+from inference.inkling_app import chat_payload, parse_answer, read_completion
 
 
 def inkling_client(database: str, enabled: bool = True) -> TestClient:
@@ -117,3 +118,53 @@ def test_length_limited_result_reaches_status_endpoint(
     empty = api.get(f"/api/inkling/{ticket}").json()
     assert empty["status"] == "FAILED"
     assert empty["error"] == "Inkling reached its limit before returning an answer."
+
+
+def test_long_prompt_and_multimodal_history_reach_worker_in_order(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookup = MagicMock()
+    spawn = lookup.return_value.return_value.answer.spawn
+    spawn.return_value.object_id = "fc-Test"
+    monkeypatch.setattr("apps.api.inkling.modal.Cls.from_name", lookup)
+    api = inkling_client(database)
+    image = BytesIO()
+    Image.new("RGB", (4, 4)).save(image, format="PNG")
+    encoded = base64.b64encode(image.getvalue()).decode("ascii")
+    history = [
+        {"prompt": "Describe this", "imageBase64": encoded, "answer": "A dark square."},
+        {"prompt": "Which shape?", "answer": "Square."},
+    ]
+    prompt = "detail " * 700 + "Continue"
+    assert api.post("/api/inkling", json={"prompt": prompt, "history": history}).status_code == 202
+    messages = json.loads(chat_payload(*spawn.call_args.args))["messages"]
+    content = messages[0]["content"]
+    assert content[0] == {"type": "text", "text": "Describe this"}
+    assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert messages[1:] == [
+        {"role": "assistant", "content": "A dark square."},
+        {"role": "user", "content": [{"type": "text", "text": "Which shape?"}]},
+        {"role": "assistant", "content": "Square."},
+        {"role": "user", "content": [{"type": "text", "text": prompt}]},
+    ]
+    history[0]["imageBase64"] = "invalid"
+    assert api.post("/api/inkling", json={"prompt": prompt, "history": history}).status_code == 422
+    spawn.assert_called_once()
+
+
+def test_context_overflow_reaches_status_endpoint(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookup = MagicMock()
+    lookup.return_value.return_value.answer.spawn.return_value.object_id = "fc-Overflow"
+    call = MagicMock()
+    response = MagicMock(spec=http.client.HTTPResponse, status=400)
+    response.read.return_value = b'{"error":{"type":"exceed_context_size_error"}}'
+    call.return_value.get.return_value = read_completion(response)
+    monkeypatch.setattr("apps.api.inkling.modal.Cls.from_name", lookup)
+    monkeypatch.setattr("apps.api.inkling.modal.FunctionCall.from_id", call)
+    api = inkling_client(database)
+    ticket = api.post("/api/inkling", json={"prompt": "Continue"}).json()["id"]
+    reply = api.get(f"/api/inkling/{ticket}").json()
+    assert reply["status"] == "FAILED"
+    assert "8,192-token context window" in reply["error"]

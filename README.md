@@ -149,9 +149,13 @@ Set `QWEN_API_ENABLE_VIDEO=1` in the local API environment (or in `.env.r2` for 
 
 ## Analyze with Inkling on Modal
 
-Use **Analyze** for a text question or a question with one attached image. The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp and defaults to L4 on deployment. Set `INKLING_GPU_TYPE=A10` in the deploy command to override it. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
+Use **Analyze** for a conversation with Inkling. Each question can include one image. Follow-ups include earlier questions, images, and answers from the open chat. **New chat** or a page reload clears the conversation. Questions can exceed 4,000 characters. The full exchange must fit the worker’s 8,192-token context window and the local API’s 6 MiB request limit.
+
+The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp and defaults to L4 on deployment. Set `INKLING_GPU_TYPE=A10` in the deploy command to override it. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
 
 If you see “Inkling cloud inference is disabled,” restart FastAPI with the [Terminal 1 command](#terminal-1--backend), which sets `QWEN_API_ENABLE_INKLING=1`.
+
+Existing deployments need the updated worker for follow-ups. With approval, run `uv run --locked modal deploy -m inference.inkling_app` and reuse the existing model cache.
 
 If you need to deploy Inkling to a new Modal environment, obtain approval before the download, deployment, or GPU invocation. The quantization and F16 vision projector total about 9.31 GB. From the repository root, prepare the separate Modal Volume and deploy the worker. The CPU download verifies the checksums of both files at the pinned revision. The worker builds llama.cpp b12600 with CUDA support. [Model card](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/blob/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/README.md)
 
