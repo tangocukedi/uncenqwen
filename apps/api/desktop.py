@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 async def serve(assets: Path) -> None:
     # The launcher has already loaded .env.r2 through uv.
     os.environ["QWEN_API_ENABLE_CLOUD"] = "1"
-    os.environ["QWEN_API_ENABLE_INKLING"] = "1"
+    os.environ["QWEN_API_ENABLE_CHAT"] = "1"
     os.environ.setdefault("MODAL_R2_SECRET_NAME", "qwen-r2")
 
     from apps.api.main import app

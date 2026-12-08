@@ -10,7 +10,7 @@ import {
 } from "./api";
 import { submissionTicket, validSeed } from "./submission";
 import { VideoForm } from "./video-form";
-import { Inkling } from "./inkling";
+import { Chat } from "./chat";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
@@ -351,7 +351,7 @@ export function App() {
   return (
     <main className="shell">
       <header className="studio-heading">
-        <h1>Studio</h1>
+        <h1><img src="/studio-icon.png" alt="" width={48} height={48} />Studio</h1>
       </header>
       <div className="workspace-toolbar">
         <nav className="workspace-nav" aria-label="Workspace">
@@ -362,11 +362,11 @@ export function App() {
           <Button variant="ghost" aria-controls="video-workspace" aria-pressed={workspace === "video"}
             onClick={() => setWorkspace("video")}><Film aria-hidden="true" size={16} />Video</Button>
         </nav>
-        <p className="active-model" aria-live="polite"><span>Model</span> {workspace === "video" ? "MiniMax H3" : creating ? "Qwen Image 2.1" : "Inkling 2 Mini"}</p>
+        <p className="active-model" aria-live="polite"><span>Model</span> {workspace === "video" ? "MiniMax H3" : creating ? "Qwen Image 2.1" : "Qwen4-35B-A3B"}</p>
       </div>
       <GenerationWorkspace kind="video" hidden={workspace !== "video"} />
       <GenerationWorkspace kind="image" hidden={!creating} />
-      <Inkling hidden={workspace !== "chat"} />
+      <Chat hidden={workspace !== "chat"} />
     </main>
   );
 }

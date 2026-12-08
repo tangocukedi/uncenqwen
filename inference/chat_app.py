@@ -1,4 +1,4 @@
-"""Private Modal RPC worker for Inkling inference with llama.cpp."""
+"""Private Modal RPC worker for Chat inference with llama.cpp."""
 
 import http.client
 import json
@@ -9,26 +9,25 @@ from time import monotonic, sleep
 
 import modal
 
-from inference.inkling_model import (
+from inference.chat_model import (
     ALIAS,
     APP_NAME,
     BUNDLE,
-    FRAME_LOOP,
     IMAGE_PREFIX,
     MOUNT,
     PROJECTOR,
     VOLUME_NAME,
     WEIGHTS,
-    InklingAnswer,
-    InklingFailure,
-    InklingTurn,
+    ChatAnswer,
+    ChatFailure,
+    ChatTurn,
 )
 
 MAX_OUTPUT_TOKENS = 2048
 
-gpu = os.getenv("INKLING_GPU_TYPE", "L4")
-if gpu not in {"L4", "A10"}:
-    raise ValueError("INKLING_GPU_TYPE must be L4 or A10 for the existing CUDA build.")
+gpu = os.getenv("CHAT_GPU_TYPE", "L40S")
+if gpu != "L40S":
+    raise ValueError("CHAT_GPU_TYPE must be L40S for this CUDA build.")
 
 app = modal.App(APP_NAME)
 volume = modal.Volume.from_name(VOLUME_NAME)
@@ -37,10 +36,12 @@ image = (
     .entrypoint([])
     .apt_install("build-essential", "cmake", "git", "ca-certificates")
     .run_commands(
-        "git clone --depth 1 --branch b12600 https://github.com/ggml-org/llama.cpp /opt/llama.cpp",
+        "git init /opt/llama.cpp && cd /opt/llama.cpp && git fetch --depth 1 "
+        "https://github.com/ggml-org/llama.cpp 72a780e6a6b5e64aee96379f67765760003d7948 "
+        "&& git checkout --detach FETCH_HEAD",
         # The CPU builder has no NVIDIA driver. Modal supplies it to the GPU worker.
         "cmake -S /opt/llama.cpp -B /opt/llama.cpp/build -DGGML_CUDA=ON "
-        "-DCMAKE_CUDA_ARCHITECTURES=86 -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF "
+        "-DCMAKE_CUDA_ARCHITECTURES=89 -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF "
         "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined",
         "cmake --build /opt/llama.cpp/build --target llama-server --parallel 4",
     )
@@ -52,14 +53,12 @@ def user_message(prompt: str, image_url: str | None) -> dict[str, object]:
     content: list[dict[str, object]] = [{"type": "text", "text": prompt}]
     if image_url is not None:
         if not image_url.startswith(IMAGE_PREFIX) or len(image_url) > 6 * 1024 * 1024:
-            raise ValueError("Inkling expects a bounded inline JPEG.")
+            raise ValueError("Chat expects a bounded inline JPEG.")
         content.append({"type": "image_url", "image_url": {"url": image_url}})
     return {"role": "user", "content": content}
 
 
-def chat_payload(
-    prompt: str, image_url: str | None, history: list[InklingTurn] | None = None
-) -> str:
+def chat_payload(prompt: str, image_url: str | None, history: list[ChatTurn] | None = None) -> str:
     messages: list[dict[str, object]] = []
     for turn in history or ():
         messages.append(user_message(turn["prompt"], turn["image_url"]))
@@ -69,16 +68,14 @@ def chat_payload(
         {
             "model": ALIAS,
             "messages": messages,
-            "reasoning_effort": "low",
-            "reasoning_budget_tokens": 256,
-            "stop": [FRAME_LOOP],
+            "chat_template_kwargs": {"enable_thinking": False},
             "max_tokens": MAX_OUTPUT_TOKENS,
             "stream": False,
         }
     )
 
 
-def parse_answer(raw: bytes) -> InklingAnswer | InklingFailure:
+def parse_answer(raw: bytes) -> ChatAnswer | ChatFailure:
     try:
         if len(raw) > 1024 * 1024:
             raise ValueError("Oversized response.")
@@ -92,14 +89,13 @@ def parse_answer(raw: bytes) -> InklingAnswer | InklingFailure:
         if not isinstance(text, str):
             raise ValueError("Missing answer text.")
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
-        raise RuntimeError("The Inkling runtime returned no answer.") from None
-    visible, loop, _ = text.partition(FRAME_LOOP)
-    if not visible.strip():
+        raise RuntimeError("The Chat runtime returned no answer.") from None
+    if not text.strip():
         return {"error": "no_visible_reply"}
-    return {"text": visible.strip(), "truncated": reason == "length" or bool(loop)}
+    return {"text": text.strip(), "truncated": reason == "length"}
 
 
-def read_completion(response: http.client.HTTPResponse) -> InklingAnswer | InklingFailure:
+def read_completion(response: http.client.HTTPResponse) -> ChatAnswer | ChatFailure:
     if response.status == 200:
         return parse_answer(response.read(1024 * 1024 + 1))
     if response.status == 400:
@@ -109,28 +105,28 @@ def read_completion(response: http.client.HTTPResponse) -> InklingAnswer | Inkli
             error = None
         if error == "exceed_context_size_error":
             return {"error": "context_length"}
-    raise RuntimeError("The Inkling runtime rejected the request.")
+    raise RuntimeError("The Chat runtime rejected the request.")
 
 
 @app.cls(
     image=image,
     gpu=gpu,
-    memory=16384,
+    memory=49152,
     volumes={MOUNT: volume.with_mount_options(read_only=True)},
     min_containers=0,
     max_containers=1,
     scaledown_window=30,
-    startup_timeout=300,
+    startup_timeout=600,
     timeout=600,
     retries=0,
 )
-class Inkling:
+class Chat:
     server: subprocess.Popen[bytes] | None = None
 
     @modal.enter()
     def load(self) -> None:
         if not all((BUNDLE / name).is_file() for name in ("READY", WEIGHTS, PROJECTOR)):
-            raise RuntimeError("Prepare the Inkling model cache before inference.")
+            raise RuntimeError("Prepare the Chat model cache before inference.")
         self.server = subprocess.Popen(
             [
                 "/opt/llama.cpp/build/bin/llama-server",
@@ -157,7 +153,7 @@ class Inkling:
             stderr=subprocess.DEVNULL,
         )
         try:
-            deadline = monotonic() + 240
+            deadline = monotonic() + 540
             while self.server.poll() is None and monotonic() < deadline:
                 try:
                     with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=2)) as conn:
@@ -168,7 +164,7 @@ class Inkling:
                 except (OSError, http.client.HTTPException):
                     pass
                 sleep(1)
-            raise RuntimeError("The Inkling runtime failed to start.")
+            raise RuntimeError("The Chat runtime failed to start.")
         except BaseException:
             self._stop_server()
             raise
@@ -189,8 +185,8 @@ class Inkling:
 
     @modal.method()
     def answer(
-        self, prompt: str, image_url: str | None, history: list[InklingTurn] | None = None
-    ) -> InklingAnswer | InklingFailure:
+        self, prompt: str, image_url: str | None, history: list[ChatTurn] | None = None
+    ) -> ChatAnswer | ChatFailure:
         body = chat_payload(prompt, image_url, history)
         with closing(http.client.HTTPConnection("127.0.0.1", 8081, timeout=300)) as connection:
             connection.request(

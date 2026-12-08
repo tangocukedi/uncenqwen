@@ -68,17 +68,9 @@ The local Studio.app bundles the React build in a native window and starts the e
 
 The macOS smoke test verified that the native window loads the frontend, FastAPI serves the UI and API on loopback, migrations initialize a temporary SQLite database, and quitting releases the port. The test also exercised cross-origin rejection and local image validation.
 
-## Inkling text and image questions
+## Qwen4 chat
 
-**Status.** The image-to-text smoke test passed on A10. The worker now defaults to L4.
-
-The CPU run cached the pinned 9.31 GB model bundle in a persistent Volume and verified the SHA-256 hashes of both files. The first worker image build failed during final linking because the CPU builder lacked `libcuda.so.1`. The successful rebuild used the linker option from the pinned llama.cpp CUDA Dockerfile to defer driver resolution until GPU startup. [llama.cpp CUDA Dockerfile](https://github.com/ggml-org/llama.cpp/blob/b12600/.devops/cuda.Dockerfile)
-
-FastAPI queued the image-to-text job in 0.74 seconds and polled it to completion in 16.19 seconds from submission. The model described the test image accurately, and the worker scaled to zero. Local tests cover text-only requests.
-
-Version 2 raises the generation ceiling from 512 to 2,048 tokens and reports partial answers when llama.cpp reaches a length limit. The approved redeploy reused the cached CUDA build and model weights. Modal confirmed the L4 configuration and listed zero running containers after rollout. L4 costs about 27% less per GPU second than A10. Live L4 inference, latency, and per-request cost remain unverified. [Modal pricing](https://modal.com/pricing)
-
-Chat opens first and supports multi-turn text and image questions and accepts prompts beyond 4,000 characters. Local regression tests cover ordered history, image follow-ups, long input, model context overflow, failed turns, and starting a new chat. Modal confirmed deployment of the updated Inkling worker on 2026-12-07. A zero-token reasoning budget passed an initial smoke test but a subsequent reply repeated empty reasoning frames. The revised worker allows 256 reasoning tokens and stops on consecutive empty frames. Regression tests cover the reported loop, and one live GPU test returned the expected one-word answer to a synthetic follow-up without truncation.
+Chat opens first and supports text, images and multi-turn questions using AtomicChat’s Qwen4-35B-A3B-Uncensored AD-IQ4_XS build. The CPU downloader verified both pinned files in a dedicated Modal Volume. In a live test through the chat API, the L40S worker correctly identified a shape in a synthetic image and answered a follow-up about its background using conversation history. The two replies took 25.0 and 3.3 seconds from submission to observed completion, including polling. The previous chat deployment was stopped and its model Volume deleted.
 
 ## A10 benchmark · 2026-11-29
 

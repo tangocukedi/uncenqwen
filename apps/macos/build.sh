@@ -23,6 +23,7 @@ staging="$(mktemp -d "$output/.build.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Studio.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp apps/macos/Studio.icns "$bundle/Contents/Resources/Studio.icns"
 cp apps/macos/Info.plist "$bundle/Contents/Info.plist"
 plutil -insert StudioProjectDirectory -string "$project" "$bundle/Contents/Info.plist"
 plutil -insert StudioUVPath -string "$uv_path" "$bundle/Contents/Info.plist"

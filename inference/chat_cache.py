@@ -1,13 +1,13 @@
-"""CPU-only download of the pinned Inkling model and vision projector."""
+"""CPU-only download of the pinned Chat model and vision projector."""
 
 import hashlib
 
 import modal
 
-from inference.inkling_model import ASSETS, BUNDLE, MODEL_ID, MOUNT, REVISION, VOLUME_NAME
+from inference.chat_model import ASSETS, BUNDLE, MODEL_ID, MOUNT, REVISION, VOLUME_NAME
 from inference.modal_runtime import runtime_image
 
-app = modal.App("qwen-inkling-cache")
+app = modal.App("qwen-chat-cache")
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 
 
@@ -31,7 +31,7 @@ def download() -> None:
             actual = hashlib.file_digest(file, "sha256").hexdigest()
         if actual != expected:
             (BUNDLE / name).unlink()
-            raise ValueError(f"Inkling asset failed checksum verification: {name}")
+            raise ValueError(f"Chat asset failed checksum verification: {name}")
     volume.commit()
     marker.touch()
     volume.commit()

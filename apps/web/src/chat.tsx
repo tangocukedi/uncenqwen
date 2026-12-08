@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-import { askInkling, readAttachment, readInklingStatus, type InklingExchange } from "./api";
+import { askChat, readAttachment, readChatStatus, type ChatExchange } from "./api";
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
-interface Turn extends InklingExchange {
+interface Turn extends ChatExchange {
   ticket: string;
   filename?: string;
   truncated: boolean;
@@ -34,9 +34,9 @@ function Composer({ waiting, onSend }: { waiting: boolean; onSend: (draft: Draft
 
   return (
     <form className="chat-composer" onSubmit={submit}>
-      <Label className="sr-only" htmlFor="inkling-prompt">Question</Label>
+      <Label className="sr-only" htmlFor="chat-prompt">Question</Label>
       <Textarea
-        id="inkling-prompt" className="chat-input" value={prompt}
+        id="chat-prompt" className="chat-input" value={prompt}
         onChange={(event) => setPrompt(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -44,14 +44,14 @@ function Composer({ waiting, onSend }: { waiting: boolean; onSend: (draft: Draft
             event.currentTarget.form?.requestSubmit();
           }
         }}
-        disabled={waiting} rows={2} required placeholder="Message Inkling…"
+        disabled={waiting} rows={2} required placeholder="Message Qwen…"
       />
-      {attachmentError && <p id="inkling-image-error" className="field-error" role="alert">{attachmentError}</p>}
+      {attachmentError && <p id="chat-image-error" className="field-error" role="alert">{attachmentError}</p>}
       <div className="chat-tools">
         <div className="chat-file">
-          <input ref={fileInput} id="inkling-image" className="sr-only" type="file" disabled={waiting}
+          <input ref={fileInput} id="chat-image" className="sr-only" type="file" disabled={waiting}
             accept="image/jpeg,image/png,image/webp" aria-label="Image Optional"
-            aria-describedby={attachmentError ? "inkling-image-error" : undefined}
+            aria-describedby={attachmentError ? "chat-image-error" : undefined}
             onChange={(event) => {
               const file = event.target.files?.[0] ?? null;
               const oversized = file !== null && file.size > MAX_IMAGE_BYTES;
@@ -59,7 +59,7 @@ function Composer({ waiting, onSend }: { waiting: boolean; onSend: (draft: Draft
               setAttachmentError(oversized ? "Choose an image no larger than 4 MiB." : "");
               if (oversized) event.target.value = "";
             }} />
-          <label htmlFor="inkling-image" title="Attach a JPEG, PNG, or WebP up to 4 MiB">
+          <label htmlFor="chat-image" title="Attach a JPEG, PNG, or WebP up to 4 MiB">
             <Paperclip size={16} aria-hidden="true" /> <span>{image?.name ?? "Attach image"}</span>
           </label>
           {image && <Button variant="ghost" aria-label="Remove image" disabled={waiting} onClick={() => {
@@ -77,11 +77,11 @@ function Composer({ waiting, onSend }: { waiting: boolean; onSend: (draft: Draft
 }
 
 function Message({ speaker, children, filename }: {
-  speaker: "You" | "Inkling"; children: ReactNode; filename?: string;
+  speaker: "You" | "Qwen"; children: ReactNode; filename?: string;
 }) {
   return (
     <article aria-label={speaker} className={speaker === "You" ? "chat-message outgoing" : "chat-message incoming"}>
-      <div className="chat-speaker">{speaker === "Inkling" && <Feather size={14} aria-hidden="true" />}{speaker}</div>
+      <div className="chat-speaker">{speaker === "Qwen" && <Feather size={14} aria-hidden="true" />}{speaker}</div>
       <div className="chat-bubble">{children}
         {filename && <small className="chat-attachment"><Paperclip size={13} aria-hidden="true" />{filename}</small>}
       </div>
@@ -93,7 +93,7 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
   const submission = useMutation({
     mutationFn: async ({ draft, previous }: { draft: Draft; previous: Turn[] }) => {
       const question = { prompt: draft.prompt, imageBase64: draft.image ? await readAttachment(draft.image) : null };
-      const ticket = await askInkling(question, previous.map(({ prompt, imageBase64, answer }) => ({
+      const ticket = await askChat(question, previous.map(({ prompt, imageBase64, answer }) => ({
         prompt, imageBase64, answer,
       })));
       return { ...question, ticket, filename: draft.image?.name };
@@ -103,9 +103,9 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
   });
   const current = submission.data;
   const status = useQuery({
-    queryKey: ["inkling", current?.ticket],
+    queryKey: ["chat", current?.ticket],
     enabled: Boolean(current),
-    queryFn: ({ signal }) => readInklingStatus(current?.ticket ?? "", signal),
+    queryFn: ({ signal }) => readChatStatus(current?.ticket ?? "", signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -132,9 +132,9 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
   }, [hidden, completed.length, waiting, status.isError, result?.status]);
 
   return (
-    <section className="chat-workspace" aria-labelledby="inkling-conversation">
+    <section className="chat-workspace" aria-labelledby="chat-conversation">
       <header className="chat-heading">
-        <h2 id="inkling-conversation">Conversation</h2>
+        <h2 id="chat-conversation">Conversation</h2>
         {submission.status !== "idle" && <Button variant="ghost" onClick={onReset}>
           <SquarePen size={15} aria-hidden="true" />New chat
         </Button>}
@@ -146,8 +146,8 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
         }}>
         {completed.map((turn) => <Fragment key={turn.ticket}>
           <Message speaker="You" filename={turn.filename}>{turn.prompt}</Message>
-          <Message speaker="Inkling">{turn.answer}
-            {turn.truncated && <p className="chat-warning">Inkling reached its output limit. This answer is incomplete.</p>}
+          <Message speaker="Qwen">{turn.answer}
+            {turn.truncated && <p className="chat-warning">Qwen reached its output limit. This answer is incomplete.</p>}
           </Message>
         </Fragment>)}
         {pendingDraft && result?.status !== "COMPLETED" &&
@@ -158,12 +158,12 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
         </div>
           : submission.isError ? <p className="chat-warning" role="alert">{submission.error.message}</p>
           : result?.status === "FAILED" ? <p className="chat-warning" role="alert">{result.error}</p>
-          : waiting ? <Message speaker="Inkling"><span className="chat-pending" role="status">
+          : waiting ? <Message speaker="Qwen"><span className="chat-pending" role="status">
             <LoaderCircle className="spinner" size={15} aria-hidden="true" /> Waiting for reply…
           </span></Message>
           : completed.length === 0 && <div className="chat-empty">
             <Feather size={30} strokeWidth={1.4} aria-hidden="true" />
-            <p>Start a conversation with Inkling</p>
+            <p>Start a conversation with Qwen</p>
           </div>}
       </div>
       <Composer key={completed.length} waiting={waiting} onSend={(draft) => {
@@ -174,7 +174,7 @@ function Conversation({ onReset, hidden }: { onReset: () => void; hidden: boolea
   );
 }
 
-export function Inkling({ hidden }: { hidden: boolean }) {
+export function Chat({ hidden }: { hidden: boolean }) {
   const [chat, setChat] = useState(0);
   return (
     <div id="chat-workspace" hidden={hidden}>

@@ -1,6 +1,6 @@
 # Studio
 
-Studio opens in **Chat** for conversations with Inkling and optional image attachments. **Video** generates clips with MiniMax-H3, and **Image** creates PNGs with Qwen. The Qwen worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
+Studio opens in **Chat** for conversations with Qwen4 and optional image attachments. **Video** generates clips with MiniMax-H3, and **Image** creates PNGs with Qwen. The Qwen worker defaults to an A10. Set `MODAL_GPU_TYPE` explicitly to select a different GPU. The [roadmap](docs/roadmap.md) records the L4 baseline and the A10 benchmark.
 
 ## Local setup
 
@@ -83,12 +83,12 @@ Open two terminals and start both from the repository root.
 
 ### Terminal 1 · Backend
 
-From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with the image and analysis workers enabled. **Image** uses Qwen Image 2.1 and **Chat** uses Inkling 2 Mini. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
+From the repo root, install the Python dependencies, apply the SQLite migration, and start FastAPI with the image and chat workers enabled. **Image** uses Qwen Image 2.1 and **Chat** uses Qwen4-35B-A3B Uncensored. This uses the existing Modal deployments and your local `.env.r2` file. If FastAPI is already running, stop it with Ctrl+C first.
 
 ```sh
 uv sync --locked --python 3.12
 uv run --locked --env-file .env.r2 alembic upgrade head
-QWEN_API_ENABLE_INKLING=1 QWEN_API_ENABLE_CLOUD=1 MODAL_R2_SECRET_NAME=qwen-r2 \
+QWEN_API_ENABLE_CHAT=1 QWEN_API_ENABLE_CLOUD=1 MODAL_R2_SECRET_NAME=qwen-r2 \
   uv run --locked --env-file .env.r2 \
   uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
 ```
@@ -147,21 +147,19 @@ H3_GPU_TYPE=A100-80GB uv run --locked modal deploy -m inference.video_app
 
 Set `QWEN_API_ENABLE_VIDEO=1` in the local API environment (or in `.env.r2` for Studio.app), configure the existing R2 credentials and `MODAL_R2_SECRET_NAME`, then restart the API or Studio.app. The browser setup also needs `alembic upgrade head` against its configured SQLite database. Each generation uses billable GPU time. To change the model revision, set the same full `H3_MODEL_REVISION` commit hash for both the cache command and deployment.
 
-## Chat with Inkling on Modal
+## Chat with Qwen4 on Modal
 
-Use **Chat** for a conversation with Inkling. Each question can include one image. Follow-ups include earlier questions, images, and answers from the open chat. **New chat** or a page reload clears the conversation. Questions can exceed 4,000 characters. The full exchange must fit the worker’s 8,192-token context window and the local API’s 6 MiB request limit.
+Use **Chat** for a conversation with Qwen4. Each question can include one image. Follow-ups include earlier questions, images, and answers from the open chat. **New chat** or a page reload clears the conversation. Questions can exceed 4,000 characters. The full exchange must fit the worker’s 8,192-token context window and the local API’s 6 MiB request limit.
 
-The local API submits a private Modal job and the browser polls for the answer. The Inkling worker runs llama.cpp and defaults to L4 on deployment. Set `INKLING_GPU_TYPE=A10` in the deploy command to override it. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
+The local API submits a private Modal job and the browser polls for the answer. The chat worker runs llama.cpp on one L40S and scales to zero when idle. Questions and attachments are sent to Modal for inference. The application does not write them or the answers to its job history or R2.
 
-If you see “Inkling cloud inference is disabled,” restart FastAPI with the [Terminal 1 command](#terminal-1--backend), which sets `QWEN_API_ENABLE_INKLING=1`.
+If you see “Chat cloud inference is disabled,” restart FastAPI with the [Terminal 1 command](#terminal-1--backend), which sets `QWEN_API_ENABLE_CHAT=1`.
 
-Existing deployments need the updated worker for follow-ups. With approval, run `uv run --locked modal deploy -m inference.inkling_app` and reuse the existing model cache.
-
-If you need to deploy Inkling to a new Modal environment, obtain approval before the download, deployment, or GPU invocation. The quantization and F16 vision projector total about 9.31 GB. From the repository root, prepare the separate Modal Volume and deploy the worker. The CPU download verifies the checksums of both files at the pinned revision. The worker builds llama.cpp b12600 with CUDA support. [Model card](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/blob/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/README.md)
+The CPU downloader caches the AD-IQ4_XS model and F16 vision projector (36.33 GB total) in a dedicated Modal Volume and verifies both SHA-256 checksums. The worker uses the publisher’s pinned llama.cpp revision and an 8,192-token context. Obtain approval before running the download, deployment or GPU inference. [Model card](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF)
 
 ```sh
-uv run --locked modal run -m inference.inkling_cache::download
-uv run --locked modal deploy -m inference.inkling_app
+uv run --locked modal run -m inference.chat_cache::download
+uv run --locked modal deploy -m inference.chat_app
 ```
 
-In **Chat**, enter a question and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Click **Send question**. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/b12600/tools/server/README.md)
+In **Chat**, enter a question and optionally attach a JPEG, PNG, or WebP up to 4 MiB. Click **Send question**. Each submission can allocate a GPU. FastAPI validates the attachment and resizes large images before inference. Keep the page open while waiting for the answer. Refreshing the browser or restarting the API discards the current answer session. [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/72a780e6a6b5e64aee96379f67765760003d7948/tools/server/README.md)

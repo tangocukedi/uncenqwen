@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>Studio</string>
+    <key>CFBundleIconFile</key>
+    <string>Studio.icns</string>
     <key>CFBundleIdentifier</key>
     <string>local.uncenqwen.studio</string>
     <key>CFBundleName</key>
@@ -13,7 +15,7 @@
     <key>CFBundleShortVersionString</key>
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>3</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSAppTransportSecurity</key>

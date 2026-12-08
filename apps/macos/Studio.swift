@@ -19,6 +19,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
+        window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Studio"
         window.minSize = NSSize(width: 420, height: 480)
         window.center()

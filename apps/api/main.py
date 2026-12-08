@@ -13,16 +13,16 @@ from sqlalchemy import inspect
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from apps.api.attachments import InvalidImage
+from apps.api.chat import (
+    ChatJobs,
+    ChatNotFound,
+    ChatReply,
+    ChatRequest,
+    ChatSubmission,
+    ChatUnavailable,
+)
 from apps.api.cloud import Images, JobRunner, ModalRunner, R2Images
 from apps.api.database import Job, Jobs, database_engine, utc_now
-from apps.api.inkling import (
-    InklingJobs,
-    InklingNotFound,
-    InklingReply,
-    InklingRequest,
-    InklingSubmission,
-    InklingUnavailable,
-)
 from apps.api.jobs import TERMINAL, DuplicateKey, JobService, QueueFull, job_view
 from apps.api.schemas import (
     GenerationRequest,
@@ -46,7 +46,7 @@ def create_app(
     images: Images,
     *,
     cloud_enabled: bool = False,
-    inkling_enabled: bool = False,
+    chat_enabled: bool = False,
     video_enabled: bool = False,
     video_runner: JobRunner | None = None,
     videos: Images | None = None,
@@ -61,7 +61,7 @@ def create_app(
     video_service = JobService(
         jobs, video_runner or ModalRunner("video"), video_storage, active_limit
     )
-    inkling_jobs = InklingJobs()
+    chat_jobs = ChatJobs()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -125,28 +125,28 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/api/inkling", status_code=202)
-    def inkling(payload: InklingRequest, request: Request, response: Response) -> InklingSubmission:
+    @app.post("/api/chat", status_code=202)
+    def chat(payload: ChatRequest, request: Request, response: Response) -> ChatSubmission:
         check_origin(request)
-        if not inkling_enabled:
-            raise HTTPException(503, "Inkling cloud inference is disabled.")
+        if not chat_enabled:
+            raise HTTPException(503, "Chat cloud inference is disabled.")
         try:
-            submission = inkling_jobs.submit(payload)
+            submission = chat_jobs.submit(payload)
         except InvalidImage as error:
             raise HTTPException(422, str(error)) from None
-        except InklingUnavailable as error:
+        except ChatUnavailable as error:
             raise HTTPException(503, str(error)) from None
         response.headers["Cache-Control"] = "no-store"
         return submission
 
-    @app.get("/api/inkling/{ticket}")
-    def inkling_status(ticket: str, request: Request, response: Response) -> InklingReply:
+    @app.get("/api/chat/{ticket}")
+    def chat_status(ticket: str, request: Request, response: Response) -> ChatReply:
         check_origin(request)
         try:
-            reply = inkling_jobs.poll(ticket)
-        except InklingNotFound as error:
+            reply = chat_jobs.poll(ticket)
+        except ChatNotFound as error:
             raise HTTPException(404, str(error)) from None
-        except InklingUnavailable as error:
+        except ChatUnavailable as error:
             raise HTTPException(503, str(error)) from None
         response.headers["Cache-Control"] = "no-store"
         return reply
@@ -266,5 +266,5 @@ app = create_app(
     R2Images(),
     cloud_enabled=os.getenv("QWEN_API_ENABLE_CLOUD") == "1",
     video_enabled=os.getenv("QWEN_API_ENABLE_VIDEO") == "1",
-    inkling_enabled=os.getenv("QWEN_API_ENABLE_INKLING") == "1",
+    chat_enabled=os.getenv("QWEN_API_ENABLE_CHAT") == "1",
 )

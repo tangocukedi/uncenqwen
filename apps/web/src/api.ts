@@ -40,7 +40,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
     throw new ApiError("Could not reach the local API. Check that it is running and try again.");
   }
   if (!response.ok) {
-    if (response.status === 413 && path === "/api/inkling") {
+    if (response.status === 413 && path === "/api/chat") {
       throw new ApiError("This chat exceeds the upload limit. Use a smaller attachment or start a new chat.");
     }
     const body: unknown = await response.json().catch(() => null);
@@ -132,17 +132,17 @@ export function readAttachment(image: File): Promise<string> {
   });
 }
 
-export interface InklingQuestion {
+export interface ChatQuestion {
   prompt: string;
   imageBase64: string | null;
 }
 
-export interface InklingExchange extends InklingQuestion {
+export interface ChatExchange extends ChatQuestion {
   answer: string;
 }
 
-export async function askInkling(question: InklingQuestion, history: InklingExchange[]): Promise<string> {
-  const response = await request("/api/inkling", {
+export async function askChat(question: ChatQuestion, history: ChatExchange[]): Promise<string> {
+  const response = await request("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...question, history }),
@@ -151,16 +151,16 @@ export async function askInkling(question: InklingQuestion, history: InklingExch
   if (submission && typeof submission === "object" && "id" in submission && typeof submission.id === "string") {
     return submission.id;
   }
-  throw new ApiError("The API returned an invalid Inkling job.");
+  throw new ApiError("The API returned an invalid Chat job.");
 }
 
-type InklingStatus =
+type ChatStatus =
   | { status: "PENDING" }
   | { status: "COMPLETED"; text: string; truncated: boolean }
   | { status: "FAILED"; error: string };
 
-export async function readInklingStatus(ticket: string, signal?: AbortSignal): Promise<InklingStatus> {
-  const response = await request(`/api/inkling/${encodeURIComponent(ticket)}`, { signal });
+export async function readChatStatus(ticket: string, signal?: AbortSignal): Promise<ChatStatus> {
+  const response = await request(`/api/chat/${encodeURIComponent(ticket)}`, { signal });
   const answer: unknown = await response.json();
   if (answer && typeof answer === "object" && "status" in answer) {
     if (answer.status === "PENDING") return { status: "PENDING" };
@@ -175,5 +175,5 @@ export async function readInklingStatus(ticket: string, signal?: AbortSignal): P
       return { status: "FAILED", error: answer.error };
     }
   }
-  throw new ApiError("The API returned an invalid Inkling result.");
+  throw new ApiError("The API returned an invalid Chat result.");
 }

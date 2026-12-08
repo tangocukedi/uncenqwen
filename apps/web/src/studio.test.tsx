@@ -69,17 +69,17 @@ describe("generation studio", () => {
     expect(new Headers(post?.headers).get("Idempotency-Key")).toBeTruthy();
   });
 
-  it.each([false, true])("asks Inkling and reports a cutoff when truncated is %s", async (truncated) => {
+  it.each([false, true])("asks Chat and reports a cutoff when truncated is %s", async (truncated) => {
     const fetchMock = mount((path) => {
       if (path.startsWith("/api/jobs?")) return Response.json([]);
-      if (path === "/api/inkling") return Response.json({ id: "test-ticket" }, { status: 202 });
-      if (path === "/api/inkling/test-ticket") return Response.json({ status: "COMPLETED", text: "A blue mug.", truncated });
+      if (path === "/api/chat") return Response.json({ id: "test-ticket" }, { status: 202 });
+      if (path === "/api/chat/test-ticket") return Response.json({ status: "COMPLETED", text: "A blue mug.", truncated });
       return new Response(null, { status: 404 });
     });
     const modes = within(screen.getByRole("navigation", { name: "Workspace" }));
     expect(modes.getAllByRole("button").map((button) => button.textContent)).toEqual(["Chat", "Image", "Video"]);
     expect(modes.getByRole("button", { name: "Chat" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText(/Inkling 2 Mini/)).toBeTruthy();
+    expect(screen.getByText(/Qwen4-35B-A3B/)).toBeTruthy();
     const workspace = within(screen.getByRole("main"));
     fireEvent.change(workspace.getByRole("textbox", { name: "Question" }), {
       target: { value: "What is in the image?" },
@@ -88,10 +88,10 @@ describe("generation studio", () => {
     fireEvent.change(workspace.getByLabelText("Image Optional"), { target: { files: [file] } });
     fireEvent.click(workspace.getByRole("button", { name: "Send question" }));
     await workspace.findByText("A blue mug.");
-    const notice = workspace.queryByText("Inkling reached its output limit. This answer is incomplete.");
+    const notice = workspace.queryByText("Qwen reached its output limit. This answer is incomplete.");
     if (truncated) expect(notice).not.toBeNull();
     else expect(notice).toBeNull();
-    const request = fetchMock.mock.calls.find(([path]) => path === "/api/inkling")?.[1];
+    const request = fetchMock.mock.calls.find(([path]) => path === "/api/chat")?.[1];
     expect(JSON.parse(String(request?.body))).toEqual({
       prompt: "What is in the image?", imageBase64: "Zml4dHVyZQ==", history: [],
     });
@@ -105,14 +105,14 @@ describe("generation studio", () => {
     let count = 0;
     const fetchMock = mount((path) => {
       if (path.startsWith("/api/jobs?")) return Response.json([]);
-      if (path === "/api/inkling") return Response.json({ id: String(++count) }, { status: 202 });
-      if (path === "/api/inkling/2") return Response.json({ status: "FAILED", error: "Too long" });
+      if (path === "/api/chat") return Response.json({ id: String(++count) }, { status: 202 });
+      if (path === "/api/chat/2") return Response.json({ status: "FAILED", error: "Too long" });
       return Response.json({ status: "COMPLETED", text: `Reply ${count}`, truncated: false });
     });
     const question = () => screen.getByRole("textbox", { name: "Question" });
     const send = () => fireEvent.click(screen.getByRole("button", { name: "Send question" }));
     const change = (value: string) => fireEvent.change(question(), { target: { value } });
-    const bodies = () => fetchMock.mock.calls.filter(([path]) => path === "/api/inkling")
+    const bodies = () => fetchMock.mock.calls.filter(([path]) => path === "/api/chat")
       .map(([, init]) => JSON.parse(String(init?.body)));
     const long = "detail ".repeat(700).trim();
     expect(question().hasAttribute("maxlength")).toBe(false);
