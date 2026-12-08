@@ -34,7 +34,9 @@ def test_submit_and_recover_video_after_restart(database: str, first_frame: bool
             base_url="http://localhost",
         )
 
-    payload = {"prompt": "Steam rising from a mug"}
+    payload: dict[str, object] = {"prompt": "Steam rising from a mug"}
+    if first_frame:
+        payload["numFrames"] = 345
     if first_frame:
         with BytesIO() as buf:
             Image.new("RGB", (32, 32)).save(buf, "PNG")
@@ -49,7 +51,16 @@ def test_submit_and_recover_video_after_restart(database: str, first_frame: bool
         assert job["status"] == "PENDING"
         assert client.post("/api/videos", json=payload, headers=key).json()["id"] == job["id"]
         assert runner.submit.call_count == 1
-        frame = runner.submit.call_args.args[-1]
+        frame, frames = runner.submit.call_args.args[-2:]
+        assert frames == job["numFrames"] == (345 if first_frame else 124)
+        assert (
+            client.post("/api/videos", json={**payload, "numFrames": 192}, headers=key).status_code
+            == 409
+        )
+        assert (
+            client.post("/api/videos", json={**payload, "numFrames": 360}, headers=key).status_code
+            == 422
+        )
         if first_frame:
             with Image.open(BytesIO(frame)) as normalized:
                 assert normalized.format == "JPEG"
@@ -71,6 +82,7 @@ def test_submit_and_recover_video_after_restart(database: str, first_frame: bool
         videos.completion.return_value = record
         url = f"/api/jobs/{job_id}"
         detail = restarted.get(url).json()
+        assert detail["numFrames"] == frames
         assert detail["status"] == "COMPLETED" and detail["objectKey"] == video_key(job_id)
         assert restarted.get(f"{url}/image-url").status_code == 409
         videos.presign.return_value = "https://fixture.invalid/clip.mp4"

@@ -21,6 +21,7 @@ struct Job: Decodable, Identifiable {
     let prompt, seed, createdAt: String
     let status: JobStatus
     let error: String?
+    let numFrames: Int?
     let inferenceDurationMs: Int?
     var path: String { "api/jobs/\(id.uuidString.lowercased())" }
 }
@@ -29,6 +30,7 @@ struct GenerationDraft: Encodable, Equatable {
     let prompt: String
     var seed: String?
     var imageBase64: String?
+    var numFrames: Int?
 }
 
 struct ChatExchange: Encodable {

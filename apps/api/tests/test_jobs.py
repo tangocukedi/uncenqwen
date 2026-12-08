@@ -21,7 +21,14 @@ class Runner:
         self.submit_error: Exception | None = None
         self.result: Mapping[str, object] | Exception | None = None
 
-    def submit(self, job_id: UUID, prompt: str, seed: int, frame: bytes | None = None) -> str:
+    def submit(
+        self,
+        job_id: UUID,
+        prompt: str,
+        seed: int,
+        frame: bytes | None = None,
+        num_frames: int | None = None,
+    ) -> str:
         self.calls += 1
         if self.submit_error:
             raise self.submit_error

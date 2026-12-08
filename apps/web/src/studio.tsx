@@ -199,6 +199,7 @@ function GenerationWorkspace({ kind, hidden }: { kind: MediaKind; hidden: boolea
   const historyKey = ["jobs", kind] as const;
   const video = kind === "video";
   const [draft, setDraft] = useState<Draft>({ prompt: "", seed: "" });
+  const [numFrames, setNumFrames] = useState(124);
   const [selection, select] = useState<string | null>(null);
   const [gallery, setGallery] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -252,6 +253,7 @@ function GenerationWorkspace({ kind, hidden }: { kind: MediaKind; hidden: boolea
   }
 
   function reuse(job: Job) {
+    if (video) setNumFrames(job.numFrames ?? 124);
     setDraft({ prompt: job.prompt, seed: job.seed });
     promptRef.current?.focus();
   }
@@ -265,7 +267,7 @@ function GenerationWorkspace({ kind, hidden }: { kind: MediaKind; hidden: boolea
   return (
       <div id={video ? "video-workspace" : "create-workspace"} hidden={hidden}>
         <div className="workspace">
-          {video ? <VideoForm promptRef={promptRef} prompt={draft.prompt} setPrompt={(prompt) => setDraft({ ...draft, prompt })}
+          {video ? <VideoForm numFrames={numFrames} setNumFrames={setNumFrames} promptRef={promptRef} prompt={draft.prompt} setPrompt={(prompt) => setDraft({ ...draft, prompt })}
             submit={(input) => submitted.mutate(input)} pending={submitted.isPending} error={submitted.error?.message} />
             : <form className="control-panel" onSubmit={generate}>
             <h2 className="control-heading">Create an image</h2>

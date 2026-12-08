@@ -82,4 +82,6 @@ The A10's measured inference time was about 20% lower than the L4 browser run's 
 
 The Video workspace supports MiniMax-H3 text-to-video and first-frame-to-video generation. Local tests cover both input paths, duplicate submission, validation, restart recovery, video history, signed links, playback wiring, and deletion. The production frontend and native launcher use the same API. The approved CPU run cached 62 files and the private A100 80 GB deployment completed one image-to-video job. The job took 870.52 seconds for inference and 948.01 seconds from SQLite reservation to recorded completion. The downloaded 768 × 1152 MP4 contains 124 H.264 frames at 24 fps and stereo AAC audio. Modal subsequently reported zero active tasks. The text-only path has local test coverage.
 
+The native and browser Video workspaces now select the frame count per request and restore it when reusing a job. The default remains 124 frames. Longer presets have local coverage. Their GPU runtime and memory requirements on the deployed A100 remain unmeasured.
+
 The local MP4 remained readable during follow-up verification. A subsequent Studio playback check found that R2 returned `NoSuchKey` for this completed job despite the local history entry. The cause of the missing object is unverified.

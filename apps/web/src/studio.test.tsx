@@ -59,13 +59,14 @@ describe("generation studio", () => {
       target: { files: [new File(["fixture"], "frame.png", { type: "image/png" })] },
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Generate video" })).toHaveProperty("disabled", false));
+    if (withFrame) fireEvent.change(screen.getByLabelText("Duration"), { target: { value: "345" } });
     fireEvent.click(screen.getByRole("button", { name: "Generate video" }));
     const player = await screen.findByLabelText(job.prompt);
     expect(player.tagName).toBe("VIDEO");
     expect(player.getAttribute("src")).toBe(link);
     expect(player.hasAttribute("controls")).toBe(true);
     const post = fetchMock.mock.calls.find(([path]) => path === "/api/videos")?.[1];
-    expect(JSON.parse(String(post?.body))).toEqual({ prompt: job.prompt, imageBase64: withFrame ? "Zml4dHVyZQ==" : null });
+    expect(JSON.parse(String(post?.body))).toEqual({ prompt: job.prompt, imageBase64: withFrame ? "Zml4dHVyZQ==" : null, ...(withFrame ? { numFrames: 345 } : {}) });
     expect(new Headers(post?.headers).get("Idempotency-Key")).toBeTruthy();
   });
 

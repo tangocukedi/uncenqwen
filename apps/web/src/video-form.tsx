@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { readAttachment, videoEnabled, type VideoDraft } from "./api";
 
-export function VideoForm({ promptRef, prompt, setPrompt, submit, pending, error }: {
+export function VideoForm({ promptRef, prompt, setPrompt, numFrames, setNumFrames, submit, pending, error }: {
+  numFrames: number;
+  setNumFrames: (frames: number) => void;
   promptRef: Ref<HTMLTextAreaElement>;
   prompt: string;
   setPrompt: (prompt: string) => void;
@@ -37,7 +39,8 @@ export function VideoForm({ promptRef, prompt, setPrompt, submit, pending, error
     if (!config.data || busy || issue || !prompt.trim()) return;
     setReading(true);
     try {
-      submit({ prompt: prompt.trim(), imageBase64: frame ? await readAttachment(frame) : null });
+      submit({ prompt: prompt.trim(), imageBase64: frame ? await readAttachment(frame) : null,
+        numFrames: numFrames === 124 ? undefined : numFrames });
     } catch {
       setIssue("The starting frame could not be read. Choose the file again.");
     } finally {
@@ -67,7 +70,13 @@ export function VideoForm({ promptRef, prompt, setPrompt, submit, pending, error
     </div>
     <div className="model-settings">
       <h3>Clip settings</h3>
-      <dl><div><dt>Duration</dt><dd>5.2 seconds</dd></div>
+      <dl><div><dt><label htmlFor="video-duration">Duration</label></dt><dd>
+        <select id="video-duration" value={numFrames} onChange={(event) => setNumFrames(Number(event.target.value))}>
+          {[124, 192, 243, 294, 345].map((frames) => <option key={frames} value={frames}>
+            {Number((frames / 24).toFixed(1))} seconds
+          </option>)}
+        </select>
+      </dd></div>
         <div><dt>Frame rate</dt><dd>24 fps</dd></div><div><dt>Format</dt><dd>MP4 · Stereo</dd></div></dl>
     </div>
     <div className="generate-action">

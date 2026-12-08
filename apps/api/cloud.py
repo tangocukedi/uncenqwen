@@ -10,6 +10,7 @@ from modal import exception
 from apps.api.schemas import MediaKind
 from inference.r2 import R2_ENV, R2Storage, image_key, video_key
 from inference.video_model import APP_NAME as VIDEO_APP
+from inference.video_model import DEFAULT_FRAMES
 
 
 class Uncertain(Exception):
@@ -25,7 +26,14 @@ class GenerationFailed(Exception):
 
 
 class JobRunner(Protocol):
-    def submit(self, job_id: UUID, prompt: str, seed: int, frame: bytes | None = None) -> str: ...
+    def submit(
+        self,
+        job_id: UUID,
+        prompt: str,
+        seed: int,
+        frame: bytes | None = None,
+        num_frames: int | None = None,
+    ) -> str: ...
     def poll(self, call_id: str) -> Mapping[str, object] | None: ...
 
 
@@ -39,7 +47,14 @@ class ModalRunner:
     def __init__(self, kind: MediaKind = "image") -> None:
         self.kind = kind
 
-    def submit(self, job_id: UUID, prompt: str, seed: int, frame: bytes | None = None) -> str:
+    def submit(
+        self,
+        job_id: UUID,
+        prompt: str,
+        seed: int,
+        frame: bytes | None = None,
+        num_frames: int | None = None,
+    ) -> str:
         secret_name = os.getenv("MODAL_R2_SECRET_NAME")
         if not secret_name:
             raise Rejected("The Modal R2 secret name is missing.")
@@ -54,7 +69,7 @@ class ModalRunner:
             configured = worker.with_options(secrets=[secret])
             method = configured().generate_to_r2
             call: modal.FunctionCall[object] = (
-                method.spawn(job_id, prompt, seed, frame)
+                method.spawn(job_id, prompt, seed, frame, num_frames or DEFAULT_FRAMES)
                 if self.kind == "video"
                 else method.spawn(job_id, prompt, seed)
             )

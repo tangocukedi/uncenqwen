@@ -13,6 +13,7 @@ from pydantic import (
 
 from apps.api.attachments import ENCODED_IMAGE_LIMIT
 from inference.smoke import CFG, HEIGHT, STEPS, WIDTH
+from inference.video_model import DEFAULT_FRAMES, VideoFrames
 
 JobStatus = Literal["SUBMITTING", "PENDING", "COMPLETED", "FAILED", "UNKNOWN"]
 
@@ -55,6 +56,8 @@ class VideoRequest(BaseModel):
         Annotated[str, StringConstraints(min_length=1, max_length=ENCODED_IMAGE_LIMIT)] | None
     ) = None
 
+    numFrames: VideoFrames = DEFAULT_FRAMES
+
 
 class MediaCompletion(BaseModel):
     job_id: UUID
@@ -92,6 +95,7 @@ class JobView(BaseModel):
     updatedAt: datetime
     completedAt: datetime | None
     objectKey: str | None
+    numFrames: int | None
     inferenceDurationMs: int | None
     error: str | None
 

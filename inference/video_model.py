@@ -3,6 +3,7 @@
 import os
 import re
 from pathlib import Path
+from typing import Literal, get_args
 
 APP_NAME = "studio-minimax-h3"
 MODEL_ID = "MiniMaxAI/MiniMax-H3"
@@ -12,5 +13,7 @@ if not re.fullmatch(r"[a-f0-9]{40}", REVISION):
 VOLUME_NAME = "studio-minimax-h3-cache"
 MOUNT = "/models"
 BUNDLE = Path(MOUNT) / REVISION
-FRAMES = 124
+VideoFrames = Literal[124, 192, 243, 294, 345]
+FRAME_OPTIONS = get_args(VideoFrames)
+DEFAULT_FRAMES: VideoFrames = 124
 FPS = 24

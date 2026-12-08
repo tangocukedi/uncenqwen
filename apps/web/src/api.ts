@@ -10,6 +10,7 @@ export interface Job {
   updatedAt: string;
   completedAt: string | null;
   objectKey: string | null;
+  numFrames?: number | null;
   inferenceDurationMs: number | null;
   error: string | null;
 }
@@ -21,6 +22,7 @@ export interface Draft {
 
 export type MediaKind = "image" | "video";
 export interface VideoDraft {
+  numFrames?: number;
   prompt: string;
   imageBase64: string | null;
 }

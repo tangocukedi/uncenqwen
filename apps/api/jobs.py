@@ -20,6 +20,7 @@ from apps.api.schemas import (
 )
 from inference.r2 import image_key, video_key
 from inference.smoke import CFG, HEIGHT, STEPS, WIDTH
+from inference.video_model import DEFAULT_FRAMES
 from inference.video_model import MODEL_ID as VIDEO_MODEL_ID
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ def job_view(job: Job) -> JobView:
         updatedAt=datetime.fromisoformat(job.updated_at),
         completedAt=completion.completed_at if completion else None,
         objectKey=job.object_key,
+        numFrames=job.num_frames,
         inferenceDurationMs=round(completion.inference_seconds * 1000) if completion else None,
         error=job.error,
     )
@@ -64,7 +66,10 @@ class JobService:
     def submit(self, request: GenerationRequest | VideoRequest, key: str) -> Job:
         job_id = uuid4()
         now = utc_now()
-        fingerprint = hashlib.sha256(request.model_dump_json().encode()).hexdigest()
+        frames = request.numFrames if isinstance(request, VideoRequest) else None
+        # Keep the original fingerprint for retries of a default-length job from older clients.
+        omitted = {"numFrames"} if frames == DEFAULT_FRAMES else set()
+        fingerprint = hashlib.sha256(request.model_dump_json(exclude=omitted).encode()).hexdigest()
         video = isinstance(request, VideoRequest)
         frame = (
             normalize_image(request.imageBase64)
@@ -81,6 +86,7 @@ class JobService:
                 id=str(job_id),
                 idempotency_key=key,
                 request_hash=fingerprint,
+                num_frames=frames,
                 kind="video" if video else "image",
                 prompt=request.prompt,
                 seed=seed,
@@ -102,7 +108,7 @@ class JobService:
         if not created:
             return job
         try:
-            call_id = self.runner.submit(job_id, job.prompt, job.seed, frame)
+            call_id = self.runner.submit(job_id, job.prompt, job.seed, frame, frames)
         except Rejected:
             self.jobs.acknowledge(
                 job.id, {"status": "FAILED", "error": "Modal rejected submission."}

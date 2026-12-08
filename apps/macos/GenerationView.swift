@@ -6,6 +6,7 @@ import SwiftUI
 final class MediaLibrary: ObservableObject {
     @Published var prompt = ""
     @Published var seed = ""
+    @Published var numFrames = 124
     @Published var frame: Attachment?
     @Published var selected: UUID?
     @Published var gallery = false
@@ -45,7 +46,8 @@ final class MediaLibrary: ObservableObject {
         guard !submitting, valid(kind) else { return }
         let draft = GenerationDraft(prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
                                     seed: kind == .image && !seed.isEmpty ? seed : nil,
-                                    imageBase64: kind == .video ? frame?.base64 : nil)
+                                    imageBase64: kind == .video ? frame?.base64 : nil,
+                                    numFrames: kind == .video && numFrames != 124 ? numFrames : nil)
         submitting = true
         error = nil
         Task {
@@ -95,6 +97,25 @@ final class MediaLibrary: ObservableObject {
     }
 }
 
+struct StudioPlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+
+    static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+        view.player?.pause()
+        view.player = nil
+    }
+}
+
 private struct MediaPreview: View {
     let job: Job
     let kind: Workspace
@@ -111,9 +132,9 @@ private struct MediaPreview: View {
                 Button("Reload preview") { revision += 1 }
             } else if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).accessibilityLabel(job.prompt)
-            } else if let player {
-                VideoPlayer(player: player)
-                    .onReceive(player.publisher(for: \.currentItem?.status)) { state in
+            } else if let player, let item = player.currentItem {
+                StudioPlayerView(player: player)
+                    .onReceive(item.publisher(for: \.status).receive(on: DispatchQueue.main)) { state in
                         if state == .failed { self.player = nil; failed = true }
                     }
             } else { ProgressView().controlSize(.small) }
@@ -243,7 +264,12 @@ struct GenerationView: View {
                 Text("768 × 1152 · 35 steps · CFG 5.0").font(.caption).foregroundStyle(.secondary)
             } else {
                 AttachmentPicker(label: "Starting frame", attachment: $library.frame, error: $library.error)
-                Text("5.2 seconds · 24 fps · Stereo MP4").font(.caption).foregroundStyle(.secondary)
+                Picker("Duration", selection: $library.numFrames) {
+                    ForEach([124, 192, 243, 294, 345], id: \.self) { frames in
+                        Text("\((Double(frames) / 24).formatted(.number.rounded(rule: .toNearestOrAwayFromZero).precision(.fractionLength(0...1)))) seconds").tag(frames)
+                    }
+                }
+                Text("24 fps · Stereo MP4").font(.caption).foregroundStyle(.secondary)
                 if !library.videoEnabled && !library.loading { Text("Enable video with QWEN_API_ENABLE_VIDEO=1 and restart Studio.").font(.caption) }
             }
             Button(library.submitting ? "Submitting…" : "Generate \(kind.rawValue.lowercased())") {
@@ -280,6 +306,7 @@ struct GenerationView: View {
 
     @ViewBuilder private func actions(_ job: Job) -> some View {
         Button(job.status == .failed ? "Retry settings" : "Reuse settings") {
+            if kind == .video { library.numFrames = job.numFrames ?? 124 }
             library.prompt = job.prompt; library.seed = job.seed; library.frame = nil
         }
         if job.status == .completed {

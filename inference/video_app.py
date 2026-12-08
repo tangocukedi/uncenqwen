@@ -16,8 +16,9 @@ from inference.r2 import R2Storage
 from inference.video_model import (
     APP_NAME,
     BUNDLE,
+    DEFAULT_FRAMES,
     FPS,
-    FRAMES,
+    FRAME_OPTIONS,
     MODEL_ID,
     MOUNT,
     REVISION,
@@ -37,7 +38,7 @@ volume = modal.Volume.from_name(VOLUME_NAME)
     max_containers=1,
     scaledown_window=30,
     startup_timeout=1200,
-    timeout=1800,
+    timeout=5400,
     retries=0,
 )
 class VideoInference:
@@ -55,13 +56,20 @@ class VideoInference:
 
     @modal.method()
     def generate_to_r2(
-        self, job_id: UUID, prompt: str, seed: int, frame: bytes | None
+        self,
+        job_id: UUID,
+        prompt: str,
+        seed: int,
+        frame: bytes | None,
+        num_frames: int = DEFAULT_FRAMES,
     ) -> dict[str, str]:
         import torch
         from diffusers.utils.export_utils import encode_video
 
         if not prompt.strip() or len(prompt) > 4000 or not 0 <= seed < 2**63:
             raise ValueError("Invalid video generation parameters.")
+        if num_frames not in FRAME_OPTIONS:
+            raise ValueError("Unsupported video duration.")
         image = None
         if frame is not None:
             with Image.open(BytesIO(frame), formats=["JPEG"]) as source:
@@ -72,7 +80,7 @@ class VideoInference:
             result = self.pipe(
                 prompt=prompt,
                 image=image,
-                num_frames=FRAMES,
+                num_frames=num_frames,
                 generator=torch.Generator().manual_seed(seed),
                 output=["videos", "audio", "sampling_rate"],
             )
@@ -90,6 +98,7 @@ class VideoInference:
                 "job_id": str(job_id),
                 "seed": str(seed),
                 "model": MODEL_ID,
+                "num_frames": str(num_frames),
                 "model_revision": REVISION,
                 "inference_seconds": str(elapsed),
                 "completed_at": datetime.now(UTC).isoformat(),
