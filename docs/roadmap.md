@@ -64,9 +64,7 @@ The live browser test submitted one image job to an L4 worker. After a reload, C
 
 ## macOS studio
 
-The local Studio.app bundles the React build in a native window and starts the existing FastAPI backend on demand. It shares the checkout's SQLite history, Modal credentials, and R2 configuration with the browser workflow. The [README](../README.md#run-studio-as-a-macos-app) covers building and launching it.
-
-The macOS smoke test verified that the native window loads the frontend, FastAPI serves the UI and API on loopback, migrations initialize a temporary SQLite database, and quitting releases the port. The test also exercised cross-origin rejection and local image validation.
+Studio.app now renders Chat, Image and Video with SwiftUI and AVKit. Its AppKit launcher starts FastAPI on demand. The native build is independent of the browser build and shares the checkout’s SQLite history and cloud configuration. The [README](../README.md#run-studio-as-a-macos-app) covers building the app and navigating the Swift source.
 
 ## Qwen4 chat
 

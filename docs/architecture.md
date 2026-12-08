@@ -38,9 +38,9 @@ The Vite app uses a loopback proxy to reach FastAPI on the same origin. TanStack
 
 ## macOS studio
 
-The local build bundles the compiled React assets and a Swift AppKit launcher with a WebKit view. The launcher starts the checkout's Python environment through `uv`, loads `.env.r2`, and uses the same SQLite path and migrations as the browser setup. FastAPI serves both the web build and API on an OS-assigned loopback port. The backend advertises the port over a private pipe once startup completes. Closing the app closes a separate pipe so the backend can shut down even if the launcher exits unexpectedly. Modal jobs already submitted follow their existing lifecycle.
+Studio.app uses AppKit for the application lifecycle and a SwiftUI view hierarchy for Chat, Image and Video. A typed URLSession client speaks JSON to the existing FastAPI routes. AVKit plays generated videos, and AppKit panels handle attachments and downloads. The native build packages the executable, Dock icon and sample image. The browser SPA is built separately.
 
-The app embeds the paths to the checkout and `uv` at build time. Keeping the Python environment and cloud configuration on disk lets the native and browser workflows share history and credentials. Moving the checkout requires a rebuild. The app supports direct R2 attachment downloads to the local Downloads folder.
+The launcher starts Python through `uv` using the checkout’s configuration and SQLite migrations. FastAPI binds to a random loopback port and advertises it over a private pipe once ready. Closing the app closes a second pipe to shut down the service. Modal jobs already submitted follow their existing lifecycle. The native app keeps chat history in memory and stores only a request fingerprint and idempotency key for unacknowledged generation submissions. Sharing the API lets both clients reuse job history, cloud credentials, validation, and reconciliation. The tradeoff is maintaining two presentation layers and requiring a local Python environment for the native app.
 
 ## Qwen4 inference on Modal
 

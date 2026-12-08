@@ -1,16 +1,14 @@
 import AppKit
-import UniformTypeIdentifiers
-import WebKit
+import SwiftUI
 
 @MainActor
-final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDownloadDelegate, WKUIDelegate {
+final class Studio: NSObject, NSApplicationDelegate {
     private let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1180, height: 850),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
         backing: .buffered,
         defer: false
     )
-    private let webView = WKWebView()
     private let backend = Process()
     private let lifetime = Pipe()
     private var port: Int?
@@ -19,9 +17,9 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
-        window.appearance = NSAppearance(named: .darkAqua)
+        NSApp.appearance = NSAppearance(named: .aqua)
         window.title = "Studio"
-        window.minSize = NSSize(width: 420, height: 480)
+        window.minSize = NSSize(width: 660, height: 520)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -45,7 +43,6 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
         guard
             let project = Bundle.main.object(forInfoDictionaryKey: "StudioProjectDirectory") as? String,
             let uv = Bundle.main.object(forInfoDictionaryKey: "StudioUVPath") as? String,
-            let assets = Bundle.main.resourceURL?.appendingPathComponent("Web"),
             FileManager.default.isExecutableFile(atPath: uv),
             FileManager.default.isReadableFile(atPath: "\(project)/.env.r2")
         else {
@@ -58,7 +55,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
         backend.currentDirectoryURL = URL(fileURLWithPath: project, isDirectory: true)
         backend.arguments = [
             "run", "--offline", "--no-sync", "--env-file", ".env.r2", "--",
-            "python", "-m", "apps.api.desktop", assets.path,
+            "python", "-m", "apps.api.desktop",
         ]
         backend.standardInput = lifetime
         backend.standardOutput = ready
@@ -94,10 +91,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
                 guard let self, let port, (1...65535).contains(port), !self.quitting, !self.startupFailed else { return }
                 guard let url = URL(string: "http://127.0.0.1:\(port)/") else { return }
                 self.port = port
-                self.webView.navigationDelegate = self
-                self.webView.uiDelegate = self
-                self.window.contentView = self.webView
-                self.webView.load(URLRequest(url: url))
+                self.window.contentView = NSHostingView(rootView: WorkspaceView(api: StudioAPI(base: url)))
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
@@ -150,61 +144,6 @@ final class Studio: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKDow
         NSApp.mainMenu = bar
     }
 
-    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-                 initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.jpeg, .png, .webP]
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let url = action.request.url
-        if url?.scheme == "http", url?.host == "127.0.0.1", url?.port == port {
-            return .allow
-        }
-        if url?.scheme == "https", url?.host?.hasSuffix(".r2.cloudflarestorage.com") == true {
-            return .download
-        }
-        return .cancel
-    }
-
-    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        NSLog("Studio loaded the local workspace.")
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled {
-            showStatus("Studio could not load the workspace. Quit and reopen Studio to try again.")
-        }
-    }
-
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
-                  suggestedFilename: String) async -> URL? {
-        guard let directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        let filename = (suggestedFilename as NSString).lastPathComponent
-        guard !filename.isEmpty, filename != ".", filename != ".." else {
-            return nil
-        }
-        var destination = directory.appendingPathComponent(filename)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            destination = directory.appendingPathComponent("\(UUID().uuidString)-\(filename)")
-        }
-        return destination
-    }
-
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        let alert = NSAlert()
-        alert.messageText = "Download failed"
-        alert.informativeText = "Try downloading the file again."
-        alert.beginSheetModal(for: window)
-    }
 }
 
 let app = NSApplication.shared

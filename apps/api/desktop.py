@@ -1,19 +1,17 @@
-"""Serve the built studio and its API on a loopback port for the macOS app."""
+"""Serve the Studio API on a loopback port for the macOS app."""
 
 import asyncio
 import os
 import socket
 import sys
-from pathlib import Path
 from threading import Thread
 
 import uvicorn
 from alembic import command
 from alembic.config import Config
-from fastapi.staticfiles import StaticFiles
 
 
-async def serve(assets: Path) -> None:
+async def serve() -> None:
     # The launcher has already loaded .env.r2 through uv.
     os.environ["QWEN_API_ENABLE_CLOUD"] = "1"
     os.environ["QWEN_API_ENABLE_CHAT"] = "1"
@@ -21,7 +19,6 @@ async def serve(assets: Path) -> None:
 
     from apps.api.main import app
 
-    app.mount("/", StaticFiles(directory=assets, html=True), name="studio")
     server = uvicorn.Server(
         uvicorn.Config(app, access_log=False, proxy_headers=False, timeout_graceful_shutdown=3)
     )
@@ -46,13 +43,11 @@ async def serve(assets: Path) -> None:
             raise SystemExit(1)
 
 
-def main(assets: Path) -> None:
-    if not (assets / "index.html").is_file():
-        raise SystemExit("Studio frontend build is missing.")
+def main() -> None:
     os.environ.setdefault("DATABASE_URL", "sqlite:///./qwen-jobs.db")
     command.upgrade(Config("alembic.ini"), "head")
-    asyncio.run(serve(assets))
+    asyncio.run(serve())
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main()

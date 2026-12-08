@@ -66,16 +66,22 @@ uv run --locked --env-file .env.r2 python -m inference.r2_smoke JOB_ID --output 
 
 ## Run Studio as a macOS app
 
-From the repo root, build **Studio.app** with Xcode or the Xcode Command Line Tools, `uv`, and Node 24 available. Keep your existing `.env.r2` and Modal credentials in place.
+From the repo root, build **Studio.app** with the Swift 6 toolchain from Xcode or its Command Line Tools and `uv`. The macOS build does not require Node or pnpm. Keep your existing `.env.r2` and Modal credentials in place.
 
 ```sh
 bash apps/macos/build.sh
 open artifacts/macos/Studio.app
 ```
 
-After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables **Image** and **Chat**. Video generation reads its own enable flag from the local environment. Quit Studio to shut down the local backend. Downloads go to your Mac’s Downloads folder.
+After the build, double-click `artifacts/macos/Studio.app` in Finder. The app opens its own window, starts FastAPI automatically, and enables **Image** and **Chat**. Video generation reads its own enable flag from the local environment. Quit Studio to shut down the local backend. Downloads open a native save panel with Downloads selected initially.
 
-The build is for this Mac and uses your local checkout, Python environment, and `.env.r2`. It opens the same SQLite database as the browser workflow. Run the build command again after pulling frontend changes or moving the checkout. Model inference still runs on Modal.
+The build is for this Mac and uses your local checkout, Python environment, and `.env.r2`. It opens the same SQLite database as the browser workflow. Rebuild after changing the Swift client or moving the checkout. Model inference still runs on Modal.
+
+### Finding your way around the Swift client
+
+Start with `apps/macos/WorkspaceView.swift`. A SwiftUI `View` describes the interface through its `body`, much like a React component’s render function. `@State` holds a local value, such as the selected workspace. `@StateObject` owns a model for the lifetime of the workspace container, so switching tabs preserves drafts and the current conversation. A child view observes that same model using `@ObservedObject`.
+
+`ChatView.swift` owns the chat interaction and `GenerationView.swift` handles image and video jobs. Their models run UI updates on `@MainActor`. The async HTTP operations in `StudioAPI.swift` play the role of the browser client’s typed API functions. Swift’s `Encodable` and `Decodable` protocols translate the request and response structs to and from JSON. The original browser client remains available separately.
 
 ## Run the studio locally in a browser
 
